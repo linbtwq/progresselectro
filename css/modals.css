@@ -149,6 +149,8 @@
 /* подтверждение дробного количества занимает отдельную широкую строку */
 .quantity-keys .quantity-ok { grid-column: 1 / -1; }
 
+.goods-photo-button { width: 100%; margin-block: 8px; border: 1px solid var(--border); }
+
 /* миниатюра появляется только после загрузки фото */
 .goods-photo { display: block; width: 1px; height: 1px; opacity: 0; position: absolute; pointer-events: none; }
 .goods-product-heading { display: flex; align-items: flex-start; flex: 1; min-width: 0; gap: 10px; }

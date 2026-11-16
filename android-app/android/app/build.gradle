@@ -1,19 +1,33 @@
 apply plugin: 'com.android.application'
 
+def apkVersionCode = (findProperty('apkVersionCode') ?: '2').toString().toInteger()
+def webVersion = file('../../../version.js').text =~ /APP_VERSION\s*=\s*'([^']+)'/
+if (!webVersion.find()) throw new GradleException('APP_VERSION is missing from version.js')
+
 android {
     namespace = "ua.progresselectro.catalog"
+    buildFeatures {
+        buildConfig true
+    }
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "ua.progresselectro.catalog"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "0.7.16"
+        versionCode apkVersionCode
+        versionName webVersion.group(1)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        debug {
+            if (System.getenv('APK_SIGNING_KEYSTORE')) {
+                storeFile file(System.getenv('APK_SIGNING_KEYSTORE'))
+            }
         }
     }
     buildTypes {

@@ -6,8 +6,11 @@
 function fetchFrom1C(url, options = {}) {
     const endpoint = new URL(url, location.href);
     if (window.Capacitor?.getPlatform() === 'android') return fetchFromAndroid(endpoint, options);
-    const local = endpoint.protocol === 'http:' && /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(endpoint.hostname);
-    return fetch(url, local ? {...options, targetAddressSpace: 'local'} : options);
+    return fetch(url, isLocal1CAddress(endpoint) ? {...options, targetAddressSpace: 'local'} : options);
+}
+
+function isLocal1CAddress(endpoint) {
+    return endpoint.protocol === 'http:' && /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(endpoint.hostname);
 }
 
 async function fetchFromAndroid(endpoint, {method = 'GET', headers, body, signal} = {}) {

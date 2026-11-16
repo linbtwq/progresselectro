@@ -139,6 +139,7 @@ function trapFocus(e) {
 // ============================================================
 
 function onKeyDown(e) {
+    if (typeof e.key !== 'string') return
     const inField = _isFormField(document.activeElement)
 
     // escape закрывает модалку или чистит поиск

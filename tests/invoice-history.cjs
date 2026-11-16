@@ -21,18 +21,18 @@ vm.runInContext("shipmentItems=[{code:'7',name:'товар',qty:2,price:5}]",ctx
 (async()=>{
  const cancelled=ctx.submitShipment();assert.equal(sent,0);assert.equal(overlay.inert,true);resolveReview(false);await cancelled;assert.equal(sent,0);assert.equal(overlay.inert,false);
  const approved=ctx.submitShipment();const duplicate=ctx.submitShipment();await duplicate;assert.equal(sent,0);resolveReview(true);await approved;assert.equal(sent,1);
- assert.equal(sentPayload.source,undefined);
+ assert.equal(sentPayload.order_sources[0].source,undefined);
  vm.runInContext("shipmentItems[0].source={organization_id:'org',store_id:'store'}",ctx);
  const alternate=ctx.submitShipment();resolveReview(true);await alternate;
- assert.deepEqual(JSON.parse(JSON.stringify(sentPayload.source)),{organization_id:'org',store_id:'store'});
- vm.runInContext("shipmentItems[0].source.variant_id='cut-1'; shipmentItems.push({...shipmentItems[0], source:{organization_id:'other',store_id:'store',variant_id:'cut-2'}})",ctx);
+ assert.deepEqual(JSON.parse(JSON.stringify(sentPayload.order_sources[0].source)),{organization_id:'org',store_id:'store'});
+ vm.runInContext("shipmentItems[0].source.variant_id='cut-1'; shipmentItems.push({...shipmentItems[0], source:{organization_id:'org',store_id:'other-store',variant_id:'cut-2'}})",ctx);
  ctx.submitDocument=async options=>{
      sentPayload=options.payload;
      const document={ok:true,document_type:'customer_order',doc_number:'new'};
-     assert(options.validateResponse({ok:true,documents:[document,document]}));
+     assert(options.validateResponse(document));
      assert(!options.validateResponse({ok:true,documents:[document]}));
  };
  const mixed=ctx.submitShipment();resolveReview(true);await mixed;
- assert.deepEqual(JSON.parse(JSON.stringify(sentPayload.groups.map(group=>group.items[0].variant_id))),['cut-1','cut-2']);
+ assert.deepEqual(JSON.parse(JSON.stringify(sentPayload.order_sources.map(group=>[group.source.store_id,group.items[0].variant_id]))),[['store','cut-1'],['other-store','cut-2']]);
  console.log('PASS: history deduplication, duplicate receipt metadata, posting error, user isolation, cancel review, confirmation gate, repeated click');
 })().catch(e=>{console.error(e);process.exitCode=1});

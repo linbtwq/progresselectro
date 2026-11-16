@@ -99,7 +99,7 @@ async function clearLocalDb() {
 
             req.onsuccess = () => {
                 for (const key of req.result || []) {
-                    if (key !== QUEUE_DB_KEY && key !== FAILED_DB_KEY) {
+                    if (key !== QUEUE_DB_KEY && key !== FAILED_DB_KEY && !String(key).startsWith('own:catalogPhoto:')) {
                         store.delete(key)
                     }
                 }

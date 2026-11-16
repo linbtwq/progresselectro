@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initServiceWorker();
     initTheme();
     initEventListeners();
+    initAppUpdate();
     showVersion();
 
     // если пользователь уже авторизован - стартуем приложение

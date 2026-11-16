@@ -93,23 +93,95 @@ if (typeof IntersectionObserver === 'function' && typeof MutationObserver === 'f
 // загружает фото с кодом сотрудника в заголовке запроса
 async function loadGoodsPhoto(img) {
     if (!currentUser || !img.isConnected) return;
+    const originalSrc = img.getAttribute('src');
     try {
         const user = currentUser;
         const url = apiBase + '/goods?photo=' + encodeURIComponent(img.dataset.photoCode);
         const key = 'catalogPhoto:' + user.id + ':' + img.dataset.photoCode;
-        let blob = await localDB.load(key).catch(() => null);
+        let blob = await localDB.load('own:' + key).catch(() => null);
+        if (!blob) blob = await localDB.load(key).catch(() => null);
         if (!blob && navigator.onLine) {
             const response = await fetchWithTimeout(url, {headers: {'X-User-Code': user.id}});
             if (!response.ok || !/^image\/(jpeg|png|gif)\b/i.test(response.headers.get('Content-Type') || '')) return;
             blob = await response.blob();
             if (currentUser === user && blob.size <= 1024 * 1024) localDB.save(key, blob).catch(() => {});
         }
-        if (!blob || currentUser !== user || !img.isConnected) return;
-        const src = URL.createObjectURL(blob);
-        img.onload = () => { img.classList.add('loaded'); URL.revokeObjectURL(src); };
-        img.onerror = () => URL.revokeObjectURL(src);
-        img.src = src;
+        if (!blob || currentUser !== user || !img.isConnected || img.getAttribute('src') !== originalSrc) return;
+        showGoodsPhoto(img, blob);
     } catch {}
+}
+
+function showGoodsPhoto(img, blob) {
+    if (img.dataset.photoUrl) URL.revokeObjectURL(img.dataset.photoUrl);
+    const src = URL.createObjectURL(blob);
+    img.dataset.photoUrl = src;
+    img.onload = img.onerror = () => {
+        if (img.naturalWidth) img.classList.add('loaded');
+        URL.revokeObjectURL(src);
+        delete img.dataset.photoUrl;
+    };
+    img.src = src;
+}
+
+// отправляем фото в 1с, локальную копию обновляем после подтверждения
+async function uploadGoodsPhoto(file, code, user) {
+    if (!file || currentUser !== user) return;
+    if (!navigator.onLine) {
+        showToast('Для завантаження фото потрібен зв’язок із 1С', true);
+        return;
+    }
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type) || file.size > 15 * 1024 * 1024) {
+        showToast('Виберіть JPG, PNG, WebP або GIF до 15 МБ', true);
+        return;
+    }
+    try {
+        const bitmap = await createImageBitmap(file);
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        try {
+            const context = canvas.getContext('2d', {alpha: false});
+            context.fillStyle = '#fff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        }
+        finally { bitmap.close(); }
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const image = dataUrl.split(',')[1];
+        if (!image || !dataUrl.startsWith('data:image/jpeg;')) throw new Error('photo');
+        const photo = new Blob([Uint8Array.from(atob(image), byte => byte.charCodeAt(0))], {type: 'image/jpeg'});
+        if (currentUser !== user) return;
+        const sendPhoto = payload => fetchWithTimeout(apiBase + '/goods', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-User-Code': user.id},
+            body: JSON.stringify(payload)
+        }, APP_CONFIG.sendTimeoutMs);
+        let response = await sendPhoto({code, image});
+        if (currentUser !== user) return;
+        if (response.status === 409) {
+            const conflict = await response.json();
+            if (currentUser !== user) return;
+            if (typeof conflict?.photo_id !== 'string' || !conflict.photo_id) throw new Error('photo conflict');
+            if (!window.confirm('У товару вже є фото в 1С. Замінити його новим?')) return;
+            response = await sendPhoto({code, image, replace_photo_id: conflict.photo_id});
+            if (currentUser !== user) return;
+            if (response.status === 409) {
+                showToast('Фото в 1С змінилося. Відкрийте картку й повторіть завантаження.', true);
+                return;
+            }
+        }
+        if (!response.ok || (await response.json())?.ok !== true) throw new Error('upload');
+        const key = 'catalogPhoto:' + user.id + ':' + code;
+        await Promise.all([localDB.save(key, photo), localDB.save('own:' + key, null)]).catch(() => {});
+        if (currentUser !== user) return;
+        for (const img of document.querySelectorAll('[data-photo-code]')) {
+            if (img.dataset.photoCode === code) showGoodsPhoto(img, photo);
+        }
+        showToast('Фото збережено в 1С');
+    } catch {
+        if (currentUser === user) showToast('Не вдалося завантажити фото в 1С', true);
+    }
 }
 
 // открывает сведения о товаре и проверяет доступность в 1с
@@ -123,6 +195,7 @@ async function openGoodsDetails(item, trigger, batch = false) {
         '<div class="goods-details-body"><h3></h3><p class="goods-details-code"></p><p class="goods-details-price"></p><p role="status"></p>' +
         '<div class="goods-stock-locations" hidden></div>' +
         '<div class="goods-details-photo">' + goodsPhotoHtml(item.code) + '</div>' +
+        (goodsPhotoHtml(item.code) ? '<button type="button" class="action-btn btn-secondary goods-photo-button">Завантажити фото</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' : '') +
         (barcode ? '<p class="goods-details-barcode">Штрихкод ' + escapeHtml(barcode) + '</p>' : '') +
         '</div>' + (batch ? '<footer class="goods-details-footer"><button type="button" class="action-btn btn-secondary" data-scan-next>Наступний штрихкод</button></footer>' : '');
     dialog.querySelector('h3').textContent = item.name;
@@ -147,6 +220,22 @@ async function openGoodsDetails(item, trigger, batch = false) {
     }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
+    if (typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') {
+        const img = dialog.querySelector('[data-photo-code]');
+        if (img) loadGoodsPhoto(img);
+    }
+    const photoInput = dialog.querySelector('input[type="file"]');
+    if (photoInput) {
+        const photoButton = dialog.querySelector('.goods-photo-button');
+        photoButton.onclick = () => photoInput.click();
+        photoInput.onchange = async () => {
+            const file = photoInput.files[0];
+            photoInput.value = '';
+            photoButton.disabled = true;
+            try { await uploadGoodsPhoto(file, String(item.code), user); }
+            finally { photoButton.disabled = false; }
+        };
+    }
     const section = dialog.querySelector('.goods-stock-locations');
     const note = document.createElement('p');
     note.className = 'goods-stock-date';
@@ -212,9 +301,9 @@ async function openGoodsDetails(item, trigger, batch = false) {
                     groups.get(key).push(row);
                 }
                 return Array.from(groups.values(), group => {
-                    const {organization, store} = group[0];
-                    return `<div class="stock-source"><strong>${escapeHtml(String(organization || 'Організація за замовчуванням'))}</strong>
-                        ${store ? `<small>Магазин: ${escapeHtml(String(store))}</small>` : ''}
+                    const {store} = group[0];
+                    return `<div class="stock-source">
+                        ${store ? `<strong>Магазин: ${escapeHtml(String(store))}</strong>` : ''}
                         <ul>${group.map(row => {
                             const qty = draft.find(position => matchesPosition(position, row))?.qty || 0;
                             return `<li><span>${escapeHtml(String(row.variant || 'Без характеристики'))}</span>
@@ -238,7 +327,13 @@ async function openGoodsDetails(item, trigger, batch = false) {
             if (autoChoose && batch && available.length === 1) choose(available[0], section.querySelector('[data-stock-index]'));
         }
         const currentPrice = result.price ?? match?.price ?? available[0]?.price;
-        if (Number.isFinite(currentPrice)) price.textContent = money(currentPrice) + ' ₴';
+        if (!saved && Number.isFinite(currentPrice)) {
+            const priceText = money(currentPrice) + ' ₴';
+            item.price = currentPrice;
+            price.textContent = priceText;
+            const rowPrice = trigger?.querySelector('.price-val');
+            if (rowPrice) rowPrice.textContent = priceText;
+        }
     };
 
     // показываем кеш сразу и уточняем остатки только для открытого товара

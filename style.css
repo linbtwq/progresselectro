@@ -26,8 +26,6 @@ svg { display: block; flex-shrink: 0; }
 .offline-catalog-status:empty { display: none; }
 .offline-catalog-status span { display: block; }
 #offlineCatalogActivity:not(:empty) { margin-top: 4px; color: var(--text-heading); }
-.order-group + .order-group { border-top: 1px solid var(--border); }
-.order-group > header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 14px; background: var(--surface-2); font-size: .85rem; overflow-wrap: anywhere; }
 .draft-quantity { background: var(--primary-soft); color: var(--text-heading); }
 .catalog-refresh { min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-heading); font-size: .78rem; font-weight: 600; }
 .catalog-refresh:active { background: var(--surface-2); }

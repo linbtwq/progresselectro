@@ -22,11 +22,41 @@ function showMoreGoods() {
     container.querySelector('.show-more-wrap')?.remove();
     const end = Math.min(_goodsShown + GOODS_PAGE_LIMIT, _goodsResults.length);
     const ordered = typeof shipmentDraftQuantities === 'function' ? shipmentDraftQuantities() : new Map();
-    container.insertAdjacentHTML('beforeend', _goodsResults.slice(_goodsShown, end).map((item, i) => goodsCardHtml(item, i, _goodsQuery, ordered.get(item.code))).join(''));
+    const page = _goodsResults.slice(_goodsShown, end);
+    container.insertAdjacentHTML('beforeend', page.map((item, i) => goodsCardHtml(item, i, _goodsQuery, ordered.get(item.code))).join(''));
+    if (container.dataset.renderKey?.endsWith(':loc')) refreshVisibleGoodsPrices(page, container);
     _goodsShown = end;
     if (end === _goodsResults.length && !_goodsTruncated) container.insertAdjacentHTML('beforeend', goodsListEndHtml());
     if (end < _goodsResults.length) container.insertAdjacentHTML('beforeend',
         '<div class="show-more-wrap"><div class="show-more-progress">' + end + ' із ' + _goodsResults.length + '</div><button class="action-btn btn-secondary" data-action="more">Показати ще</button></div>');
+}
+
+// обновляем цены показанных товаров одним запросом на порцию
+async function refreshVisibleGoodsPrices(items, container) {
+    const user = currentUser;
+    if (!user || !navigator.onLine || !container.querySelectorAll) return;
+    const codes = [...new Set(items.map(item => item.code).filter(code => /^\d+$/.test(code)))];
+    if (!codes.length) return;
+    const seq = _searchSeq;
+    const results = _goodsResults;
+    const previousPrices = new Map(items.map(item => [item, item.price]));
+    try {
+        const url = apiBase + '/goods?price_codes=' + encodeURIComponent(codes.join(','));
+        const response = await fetchWithTimeout(url, {cache:'no-store', headers:{'X-User-Code': user.id}});
+        if (!response.ok) return;
+        const data = await response.json();
+        if (seq !== _searchSeq || currentUser !== user || results !== _goodsResults || !Array.isArray(data.prices)) return;
+        const prices = new Map(data.prices.filter(row => Number.isFinite(row?.price)).map(row => [row.code, row.price]));
+        const rows = new Map(Array.from(container.querySelectorAll('.goods-card'), row => [row.dataset.code, row]));
+        for (const item of items) {
+            if (!prices.has(item.code) || item.price !== previousPrices.get(item)) continue;
+            item.price = prices.get(item.code);
+            const label = rows.get(item.code)?.querySelector('.price-val');
+            if (label) label.textContent = money(item.price) + ' ₴';
+        }
+    } catch {
+        // при обрыве связи оставляем цены из кеша
+    }
 }
 
 function buildGoodsIndex() {
@@ -307,6 +337,7 @@ function renderGoodsResults(items, query, fromServer, truncated = false) {
     if (!remaining && !truncated) html += goodsListEndHtml();
     container.innerHTML = html;
     container.dataset.renderKey = `q:${query}:${fromServer ? 'srv' : 'loc'}`;
+    if (!fromServer) refreshVisibleGoodsPrices(shown, container);
     container.scrollTop = 0;
     if (typeof updateBackToTop === 'function') updateBackToTop();
 }

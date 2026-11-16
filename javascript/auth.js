@@ -143,14 +143,14 @@ async function login() {
     try {
         // адрес сервиса берем из настроек и убираем завершающий слеш
         const apiBaseUrl = String(APP_CONFIG.apiBase).replace(/\/+$/, '');
-        const response = await fetchFrom1C(`${apiBaseUrl}/login`, {
+        const response = await fetchWithTimeout(`${apiBaseUrl}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ pin })
         });
 
         // сеть ответила но статус плохой
-        if (!response.ok) throw new Error('server');
+        if (!response.ok) throw Object.assign(new Error('server'), {status: response.status});
 
         const data = await response.json();
 
@@ -179,8 +179,7 @@ async function login() {
         showUserInfo();
         if (typeof startApp === 'function') startApp();
     } catch (err) {
-        const isPin = err && err.message === 'pin';
-        errorMsg.textContent = isPin ? 'Невірний ПІН-код' : 'Немає зв\'язку з 1С';
+        errorMsg.textContent = await loginErrorMessage(err);
         errorMsg.style.display = 'block';
 
         // короткая вибрация на мобильных
@@ -196,6 +195,23 @@ async function login() {
         loginBtn.textContent = 'Увійти';
         pinInput.focus();
     }
+}
+
+async function loginErrorMessage(error) {
+    if (error.message === 'pin') return 'Невірний ПІН-код';
+    if (error.status) return '1С повернула помилку (HTTP ' + error.status + ').';
+    if (!navigator.onLine) return 'Немає мережі. Підключіться до Wi-Fi магазину.';
+    const endpoint = new URL(APP_CONFIG.apiBase, location.href);
+    if (window.Capacitor?.isNativePlatform() || !isLocal1CAddress(endpoint)) return 'Не вдалося підключитися до 1С.';
+
+    for (const name of ['local-network', 'local-network-access']) {
+        try {
+            const permission = await navigator.permissions.query({name});
+            if (permission.state === 'denied') return 'Дозвольте доступ до локальної мережі в налаштуваннях цього сайту й повторіть вхід.';
+            break;
+        } catch {}
+    }
+    return 'Немає зв’язку з 1С. Перевірте Wi-Fi магазину та дозвольте доступ до локальної мережі, якщо браузер запитає.';
 }
 
 // ============================================================

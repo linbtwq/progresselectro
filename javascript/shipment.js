@@ -53,11 +53,11 @@ async function loadShipmentOrganization() {
     label.textContent = 'Завантажуємо організацію з 1С…';
     const selected = shipmentItems[0];
     if (selected && shipmentItems.some(item => !sameShipmentSource(item.source, selected.source))) {
-        label.textContent = 'Кілька організацій або магазинів · окремий документ для кожного джерела';
+        label.textContent = '';
         return;
     }
     if (selected?.organization) {
-        label.textContent = [selected.organization, selected.store].filter(Boolean).join(' · ');
+        label.textContent = '';
         return;
     }
     if (!navigator.onLine) {
@@ -75,32 +75,27 @@ async function loadShipmentOrganization() {
         if (!item.source && !item.organization && organization) { item.organization = organization; item.store = store; }
     }
     if (shipmentItems.length && organization) refreshShipmentRows();
-    label.textContent = organization?.trim() ? 'Організація: ' + [organization, store].filter(Boolean).join(' · ') : 'Організацію не вдалося отримати з 1С';
+    label.textContent = !shipmentItems.length && store ? 'Магазин: ' + store : '';
 }
 
-// собираем позиции по источнику остатка, каждая группа станет отдельным документом
+// собираем позиции по источнику для проверки остатков в 1с
 function shipmentGroups() {
     const groups = [];
-    for (const [index, position] of shipmentItems.entries()) {
+    for (const position of shipmentItems) {
         if (position.qty <= 0) continue;
         let group = groups.find(entry => sameShipmentSource(entry.source, position.source));
         if (!group) {
-            group = {source: position.source, organization: position.organization, store: position.store, items: [], indexes: []};
+            group = {source: position.source, store: position.store, items: []};
             groups.push(group);
         } else if (!group.source && position.source) {
             group.source = position.source;
         }
-        group.indexes.push(index);
         group.items.push({
             code: position.code, name: position.name, price: position.price, qty: position.qty,
             ...(position.source?.variant_id ? {variant_id: position.source.variant_id, variant: position.source.variant} : {})
         });
     }
     return groups;
-}
-
-function shipmentGroupTitle(group) {
-    return [group.organization, group.store].filter(Boolean).join(' · ') || 'Організація та магазин за замовчуванням';
 }
 
 function shipmentTotal(items) {
@@ -114,6 +109,7 @@ function refreshShipmentRows() {
             <div class="order-product">
                 <strong>${escapeHtml(item.name)}</strong>
                 <span class="goods-code">${escapeHtml(item.code)}</span>
+                ${item.store || item.source?.store ? `<small class="order-source">Магазин: ${escapeHtml(item.store || item.source.store)}</small>` : ''}
                 ${item.source?.variant ? `<small class="order-source">${escapeHtml(item.source.variant)}</small>` : ""}
                 <div class="order-line">
                     <div class="qty" role="group" aria-label="Кількість">
@@ -125,10 +121,7 @@ function refreshShipmentRows() {
                 </div>
             </div>
         </article>`;
-    document.getElementById('shipmentGrid').innerHTML = shipmentGroups().map(group =>
-        `<section class="order-group"><header><strong>${escapeHtml(shipmentGroupTitle(group))}</strong><b data-group-total></b></header>
-        ${group.indexes.map(index => renderRow(shipmentItems[index], index)).join('')}</section>`
-    ).join('');
+    document.getElementById('shipmentGrid').innerHTML = shipmentItems.map(renderRow).join('');
     updateShipmentSummary();
 }
 
@@ -150,13 +143,10 @@ function updateShipmentRow(row, index) {
 function updateShipmentSummary() {
     const count = shipmentItems.length;
     const total = shipmentTotal(shipmentItems);
-    const groups = shipmentGroups();
-    document.getElementById('shipmentGrid').querySelectorAll('[data-group-total]').forEach((label, index) => {
-        label.textContent = money(shipmentTotal(groups[index].items)) + ' ₴';
-    });
     const documents = document.getElementById('shipmentDocuments');
-    documents.textContent = count ? 'Документів у 1С: ' + groups.length : '';
-    documents.hidden = !count;
+    const organizations = new Set(shipmentItems.map(item => item.source?.organization_id).filter(Boolean));
+    documents.textContent = organizations.size > 1 ? 'Для одного замовлення виберіть товари однієї організації.' : '';
+    documents.hidden = organizations.size <= 1;
     const countLabel = document.getElementById('shipmentCount');
     const plural = new Intl.PluralRules('uk').select(count);
     const unit = {one: 'позиція', few: 'позиції', many: 'позицій'};
@@ -166,7 +156,7 @@ function updateShipmentSummary() {
     document.getElementById('shipmentGrid').hidden = !count;
     document.getElementById('shipmentFooter').hidden = !count;
     document.getElementById('shipmentSummary').innerHTML = `<span>Разом</span><b>${money(total)} ₴</b>`;
-    document.getElementById('shipmentSendBtn').disabled = !count || shipmentSending;
+    document.getElementById('shipmentSendBtn').disabled = !count || shipmentSending || organizations.size > 1;
     saveShipmentDraft();
 }
 
@@ -176,7 +166,7 @@ async function submitShipment() {
 
     const groups = shipmentGroups();
     const items = groups.flatMap(group => group.items.map(item => ({
-        ...item, name: [item.name, item.variant, group.organization, group.store].filter(Boolean).join(' · ')
+        ...item, name: [item.name, item.variant, group.store].filter(Boolean).join(' · ')
     })));
     if (!items.length) return showToast('Додайте хоча б одну позицію', true);
     if (!navigator.onLine) return showToast('Немає мережі. Чернетку збережено.', true);
@@ -191,12 +181,8 @@ async function submitShipment() {
     let confirmed = false;
     try {
         confirmed = await showConfirmDialog({title:'Перевірте замовлення',
-            message: 'Документів у 1С: ' + groups.length + ' · Позицій: ' + items.length,
-            receiptGroups: groups.map(group => ({
-                title: shipmentGroupTitle(group),
-                items: group.items.map(item => ({...item, name: [item.name, item.variant].filter(Boolean).join(' · ')})),
-                total: shipmentTotal(group.items)
-            })),
+            message: 'Документів у 1С: 1 · Позицій: ' + items.length,
+            receiptItems: items,
             receiptTotal: total, okText:'Відправити в 1С', cancelText:'Редагувати'});
     } finally { shipmentReviewPending = false; overlay.inert = false; }
     if (!confirmed && currentUser === reviewUser) document.getElementById('shipmentSendBtn')?.focus?.();
@@ -207,12 +193,11 @@ async function submitShipment() {
         items,
         ...(source ? {source: {organization_id: source.organization_id, store_id: source.store_id}} : {})
     }));
-    const batch = groups.length > 1 || items.some(item => item.variant_id);
     const payload = {
         point_id: '0',
         technician_id: reviewUser.id,
         request_id: shipmentRequestId || newRequestId(),
-        ...(batch ? {groups: orderGroups} : orderGroups[0])
+        order_sources: orderGroups
     };
 
     const btn = document.getElementById('shipmentSendBtn');
@@ -221,22 +206,16 @@ async function submitShipment() {
     const draftKey = shipmentDraftKey();
     shipmentSending = true;
 
-    // убираем черновик после того, как 1с вернет номера всех документов
+    // убираем черновик после того, как 1с вернет номер заказа
     const validDocument = document => document?.ok === true && document.document_type === 'customer_order' && Boolean(document.doc_number);
     await submitDocument({
         endpoint: 'customer-order',
-        validateResponse: response => batch
-            ? response?.ok === true && Array.isArray(response.documents) && response.documents.length === groups.length && response.documents.every(validDocument)
-            : validDocument(response),
+        validateResponse: validDocument,
         payload, btn,
         successText: '',
         errorPrefix: 'Не вдалося додати',
         onSuccess: (response, conductError) => {
-            const documents = batch ? response.documents : [response];
-            documents.forEach((document, index) => saveInvoiceHistory(sendingUser, {
-                request_id: batch ? payload.request_id + ':' + index : payload.request_id,
-                items: groups[index].items
-            }, document, conductError));
+            saveInvoiceHistory(sendingUser, {request_id: payload.request_id, items}, response, conductError);
             clearShipmentDraft(draftKey);
             if (currentUser !== sendingUser) return;
             shipmentSending = false;
@@ -246,8 +225,7 @@ async function submitShipment() {
             loadShipmentOrganization();
             showConfirmDialog({title: conductError ? 'Замовлення створено з помилкою' : 'Замовлення створено',
                 message: conductError ? 'Перевірте замовлення в 1С перед повторною відправкою.' : 'Сервер підтвердив створення замовлення.',
-                ...(batch ? {details: documents.map(document => [document.doc_number, document.organization, document.store].filter(Boolean).join(' · '))}
-                    : {documentResult: shipmentDocumentResult(response, items, conductError)}), okText: 'Зрозуміло', cancelText: 'Закрити'});
+                documentResult: shipmentDocumentResult(response, items, conductError), okText: 'Зрозуміло', cancelText: 'Закрити'});
         }
     });
 
