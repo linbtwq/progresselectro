@@ -141,30 +141,57 @@ async function uploadGoodsPhoto(file, code, user) {
         canvas.width = Math.max(1, Math.round(bitmap.width * scale));
         canvas.height = Math.max(1, Math.round(bitmap.height * scale));
         try {
-            const context = canvas.getContext('2d', {alpha: false});
-            context.fillStyle = '#fff';
-            context.fillRect(0, 0, canvas.width, canvas.height);
+            const context = canvas.getContext('2d');
             context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         }
         finally { bitmap.close(); }
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        const image = dataUrl.split(',')[1];
-        if (!image || !dataUrl.startsWith('data:image/jpeg;')) throw new Error('photo');
-        const photo = new Blob([Uint8Array.from(atob(image), byte => byte.charCodeAt(0))], {type: 'image/jpeg'});
+        const format = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+        let photo;
+        // уменьшаем изображение, если png после перекодирования не проходит лимит 1с
+        while (true) {
+            photo = await new Promise(resolve => canvas.toBlob(resolve, format, 0.85));
+            if (!photo || photo.type !== format) throw new Error('photo');
+            if (photo.size <= 1024 * 1024) break;
+            const smaller = document.createElement('canvas');
+            smaller.width = Math.max(1, Math.floor(canvas.width / 2));
+            smaller.height = Math.max(1, Math.floor(canvas.height / 2));
+            smaller.getContext('2d').drawImage(canvas, 0, 0, smaller.width, smaller.height);
+            canvas.width = smaller.width;
+            canvas.height = smaller.height;
+            canvas.getContext('2d').drawImage(smaller, 0, 0);
+        }
         if (currentUser !== user) return;
-        const sendPhoto = payload => fetchWithTimeout(apiBase + '/goods', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'X-User-Code': user.id},
-            body: JSON.stringify(payload)
-        }, APP_CONFIG.sendTimeoutMs);
-        let response = await sendPhoto({code, image});
+        const sendPhoto = async (replaceId = '') => {
+            const url = new URL(apiBase + '/goods');
+            url.searchParams.set('code', code);
+            if (replaceId) url.searchParams.set('replace_photo_id', replaceId);
+            if (window.Capacitor?.getPlatform() === 'android') {
+                const reader = new FileReader();
+                const data = await new Promise((resolve, reject) => {
+                    reader.onload = () => resolve(reader.result.split(',')[1]);
+                    reader.onerror = () => reject(reader.error);
+                    reader.readAsDataURL(photo);
+                });
+                if (currentUser !== user) throw new Error('session');
+                const {status, body} = await window.Capacitor.Plugins.GoodsPhoto.upload({
+                    url: url.href, userCode: user.id, contentType: photo.type, data
+                });
+                return new Response(body, {status});
+            }
+            return fetchWithTimeout(url.href, {
+                method: 'POST',
+                headers: {'Content-Type': photo.type, 'X-User-Code': user.id},
+                body: photo
+            }, APP_CONFIG.sendTimeoutMs);
+        };
+        let response = await sendPhoto();
         if (currentUser !== user) return;
         if (response.status === 409) {
             const conflict = await response.json();
             if (currentUser !== user) return;
             if (typeof conflict?.photo_id !== 'string' || !conflict.photo_id) throw new Error('photo conflict');
             if (!window.confirm('У товару вже є фото в 1С. Замінити його новим?')) return;
-            response = await sendPhoto({code, image, replace_photo_id: conflict.photo_id});
+            response = await sendPhoto(conflict.photo_id);
             if (currentUser !== user) return;
             if (response.status === 409) {
                 showToast('Фото в 1С змінилося. Відкрийте картку й повторіть завантаження.', true);

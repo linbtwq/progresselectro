@@ -1,6 +1,6 @@
 apply plugin: 'com.android.application'
 
-def apkVersionCode = (findProperty('apkVersionCode') ?: '2').toString().toInteger()
+def apkVersionCode = (findProperty('apkVersionCode') ?: (System.currentTimeMillis().intdiv(1000))).toString().toInteger()
 def webVersion = file('../../../version.js').text =~ /APP_VERSION\s*=\s*'([^']+)'/
 if (!webVersion.find()) throw new GradleException('APP_VERSION is missing from version.js')
 

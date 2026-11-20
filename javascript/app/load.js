@@ -9,10 +9,12 @@ function cancelGoodsLoad() {
     ++_goodsLoadSeq;
     _goodsLoadAbort?.abort();
     _goodsLoadAbort = null;
+    catalogCapabilityCheckedAt = 0;
 }
 
 let catalogSavedAt = 0;
 const CATALOG_REFRESH_INTERVAL = 60 * 60000;
+let catalogCapabilityCheckedAt = 0;
 
 function renderCatalogStatus(text) {
     const status = document.getElementById('offlineCatalogStatus');
@@ -59,7 +61,6 @@ async function syncGoodsData(options) {
 async function downloadGoodsData({silent, manual}) {
     if (!currentUser) return;
     if (isLoading) return 'busy';
-    if (catalogSavedAt && !manual && Date.now() - catalogSavedAt < CATALOG_REFRESH_INTERVAL) return;
     const user = currentUser;
     const seq = ++_goodsLoadSeq;
     const controller = new AbortController();
@@ -88,12 +89,30 @@ async function downloadGoodsData({silent, manual}) {
             if (!catalogSavedAt) renderCatalogStatus('Повний каталог ще не збережено. Підключіться до мережі магазину');
             return 'offline';
         }
-        // старая версия сервиса отдает все товары, с ней обновляем полный каталог по кнопке
-        if (!manual && catalogSavedAt && (!stored?.pageInfo?.length || Date.now() - catalogSavedAt < CATALOG_REFRESH_INTERVAL)) return;
+        if (stored?.sync) {
+            if (!manual && Date.now() - stored.savedAt < 60000) return;
+            const result = await updateCatalogChanges(stored, key, user, controller.signal, active);
+            if (!active()) return;
+            if (result !== 'reset') {
+                serverResponded = true;
+                return result;
+            }
+        }
+        if (!manual && stored && !stored.sync && Date.now() - catalogCapabilityCheckedAt < CATALOG_REFRESH_INTERVAL) return;
+        // запоминаем версию до полной выгрузки, чтобы затем забрать изменения за время загрузки
+        const syncResponse = await fetchCatalogPage(apiBase + '/goods?sync=state&u=' + encodeURIComponent(user.id), controller.signal);
+        if (!active()) return;
+        const syncState = syncResponse.ok && syncResponse.page?.sync_schema === 1 ? syncResponse.page : null;
+        if (syncResponse.ok) catalogCapabilityCheckedAt = Date.now();
+        if (syncState && (typeof syncState.epoch !== 'string' || !Number.isSafeInteger(syncState.revision) || syncState.revision < 0)) throw new Error('catalog sync state');
+        // старый сервис обновляем по кнопке, новый переводит каталог на журнал изменений
+        if (!syncState && stored && !manual) return;
         // продолжаем незавершенную загрузку, если с ее начала прошло меньше суток
         const checkpoint = await localDB.load(key + ':pending').catch(() => null);
         if (!active()) return;
-        const resume = checkpoint?.startedAt > catalogSavedAt && Date.now() - checkpoint.startedAt < 86400000;
+        const resume = checkpoint?.startedAt > catalogSavedAt && Date.now() - checkpoint.startedAt < 86400000 &&
+            (!syncState || checkpoint.sync?.epoch === syncState.epoch);
+        const syncStart = resume ? checkpoint.sync : syncState;
         const startedAt = resume ? checkpoint.startedAt : Date.now();
         let cursor = resume ? checkpoint.cursor : '';
         let pageCount = resume ? checkpoint.pageCount : 0;
@@ -152,18 +171,20 @@ async function downloadGoodsData({silent, manual}) {
                 // сначала сохраняем порцию, потом курсор для следующей попытки
                 await localDB.save(key + ':page:' + pageCount++, items);
                 if (!active()) return;
-                await localDB.save(key + ':pending', {cursor, pageCount, startedAt, pageInfo});
+                await localDB.save(key + ':pending', {cursor, pageCount, startedAt, pageInfo, sync:syncStart});
             }
         } while (cursor && active());
         if (!active()) return;
         // заменяем рабочий каталог только после получения всех порций
-        const saved = {items: pages.flat(), savedAt: Date.now(), pageInfo};
+        const saved = {items: pages.flat(), savedAt: Date.now(), pageInfo,
+            ...(syncStart ? {sync:{epoch:syncStart.epoch, revision:syncStart.revision}} : {})};
         await localDB.commitCatalog(key, saved);
         if (!active()) return;
         applyCatalog(saved);
         lastLoadedAt = saved.savedAt;
         setConnectionStatus(true);
         refreshInitialCatalogSearch();
+        if (saved.sync) return updateCatalogChanges(saved, key, user, controller.signal, active);
         return 'updated';
     } catch (error) {
         if (!active()) return;
@@ -185,6 +206,55 @@ async function downloadGoodsData({silent, manual}) {
             else renderStatus();
         }
     }
+}
+
+async function updateCatalogChanges(stored, key, user, signal, active) {
+    let saved = stored;
+    let until;
+    let more;
+    do {
+        const sync = saved.sync;
+        renderCatalogActivity('Перевіряємо зміни…');
+        const url = apiBase + '/goods?sync=changes&u=' + encodeURIComponent(user.id) +
+            '&epoch=' + encodeURIComponent(sync.epoch) + '&after=' + sync.revision + (until == null ? '' : '&until=' + until);
+        const response = await fetchCatalogPage(url, signal);
+        if (!active()) return;
+        if (!response.ok) return {kind:'http', status:response.status};
+        const page = response.page;
+        if (page?.sync_schema === 1 && page.reset === true) return 'reset';
+        if (page?.sync_schema !== 1 || page.epoch !== sync.epoch ||
+            !Number.isSafeInteger(page.revision) || page.revision < sync.revision ||
+            !Number.isSafeInteger(page.until) || page.until < page.revision ||
+            (until != null && page.until !== until) || typeof page.more !== 'boolean' ||
+            (page.more && page.revision <= sync.revision) || (!page.more && page.revision !== page.until) ||
+            !Array.isArray(page.items) || !Array.isArray(page.deleted) || page.deleted.some(id => typeof id !== 'string')) {
+            throw new Error('catalog sync response');
+        }
+        const merged = new Map(saved.items.map(item => [item.id, item]));
+        const photoCodes = page.items.map(item => item?.code).filter(code => typeof code === 'string');
+        for (const id of page.deleted) {
+            const removed = merged.get(id);
+            if (removed) photoCodes.push(removed.code);
+        }
+        for (const id of page.deleted) merged.delete(id);
+        for (const raw of page.items) {
+            if (!raw || typeof raw.id !== 'string' || !raw.id || typeof raw.code !== 'string' ||
+                typeof raw.name !== 'string' || !Array.isArray(raw.barcodes) || !Array.isArray(raw.stock_locations)) {
+                throw new Error('catalog sync item');
+            }
+            merged.set(raw.id, normalizeGoods(raw));
+        }
+        more = page.more;
+        until = page.until;
+        saved = {items:Array.from(merged.values()), savedAt:Date.now(), sync:{epoch:page.epoch, revision:page.revision}};
+        // данные и версия фиксируются вместе, после обрыва повторяем только незаписанную порцию
+        await localDB.commitCatalog(key, saved, photoCodes);
+        if (!active()) return;
+        applyCatalog(saved);
+    } while (more && active());
+    if (!active()) return;
+    refreshInitialCatalogSearch();
+    return 'updated';
 }
 
 async function fetchCatalogPage(url, signal) {

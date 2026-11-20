@@ -57,12 +57,14 @@ const localDB = {
     },
 
     // сохраняем полный каталог и убираем промежуточные порции одной транзакцией
-    async commitCatalog(key, snapshot) {
+    async commitCatalog(key, snapshot, changedPhotoCodes = []) {
         const db = await this.getDb()
         return new Promise((resolve, reject) => {
             const tx = db.transaction(this.store, 'readwrite')
             const store = tx.objectStore(this.store)
             store.put(snapshot, key)
+            const user = key.slice('catalog:v1:'.length)
+            for (const code of changedPhotoCodes) store.delete('catalogPhoto:' + user + ':' + code)
             store.delete(key + ':pending')
             store.delete(IDBKeyRange.bound(key + ':page:', key + ':page:\uffff'))
             tx.oncomplete = resolve

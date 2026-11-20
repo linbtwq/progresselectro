@@ -29,6 +29,7 @@ const vm = require('node:vm');
         rememberRecentSearch(){}, goodsCardHtml: row => row.name, fmt:String, escapeHtml:String,
         async fetchFrom1C(url) {
             const params = new URL(url).searchParams;
+            if (params.has('sync')) return {ok:true, json:async()=>({sync_schema:0})};
             const cursor = params.get('cursor');
             requests.push(cursor);
             if (cursor && rejectPage) return {ok:false,status:500};

@@ -41,10 +41,12 @@ jobs:
         env:
           APK_SIGNING_KEYSTORE: ${{ runner.temp }}/android.keystore
         run: |
+          version_code=$(date +%s)
+          echo "APK_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
           npm ci
           npm run sync
           cd android
-          bash ./gradlew --no-daemon -PapkVersionCode="$((GITHUB_RUN_NUMBER + 2))" :app:assembleDebug
+          bash ./gradlew --no-daemon -PapkVersionCode="$version_code" :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/ProgresElectro.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ProgresElectro.apk" > "$RUNNER_TEMP/apk-certificate.txt"
           grep -Fx 'Signer #1 certificate SHA-256 digest: 343372d249265beeec0a2e7226dce3e22ba4b47272ec95e0d9fb10cee81180f1' "$RUNNER_TEMP/apk-certificate.txt"
@@ -52,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="android-$((GITHUB_RUN_NUMBER + 2))"
+          tag="android-$APK_VERSION_CODE"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists"
           else
