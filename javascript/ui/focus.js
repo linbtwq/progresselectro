@@ -71,6 +71,7 @@ function closeTopModal() {
     if (m.id === 'settingsMenu') closeSettingsPanel()
     else if (m.id === 'quantityKeyboardOverlay') closeQuantityKeyboard()
     else if (m.id === 'barcodeScannerOverlay') closeBarcodeScanner()
+    else if (m.id === 'receiptScanOverlay') closeReceiptScanChoice()
     else if (m.id === 'modalOverlay' && typeof closeModal === 'function') closeModal()
     else if (m.id === 'stockOverlay' && typeof closeStockModal === 'function') closeStockModal()
     else if (m.id === 'recountOverlay' && typeof closeRecountModal === 'function') closeRecountModal()

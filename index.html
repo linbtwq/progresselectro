@@ -167,6 +167,25 @@
                 <div id="invoiceHistoryBody"></div>
             </div>
         </section>
+        <section id="receiptsPage" class="workspace-page" aria-labelledby="receiptsTitle" hidden>
+            <div class="workspace-scroll">
+                <h1 class="page-title" id="receiptsTitle">Прихідні</h1>
+                <p id="receiptMessage" class="workspace-note" role="status"></p>
+                <div id="receiptListSection">
+                    <form id="receiptFilter" class="history-filters"><label>Знайти накладну<input type="search" id="receiptQuery" maxlength="80" placeholder="Номер або постачальник"></label><details class="receipt-period"><summary>Період</summary><div><label>Від<input type="date" id="receiptFrom" required></label><label>До<input type="date" id="receiptTo" required></label></div></details><button type="submit">Знайти</button></form>
+                    <div id="receiptList"></div><button type="button" id="receiptListMore" class="action-btn btn-secondary" hidden>Показати ще</button>
+                </div>
+                <div id="receiptDocument" hidden>
+                    <div class="workspace-actions"><button type="button" id="receiptBack">← До списку</button><button type="button" id="receiptReload">Оновити</button></div>
+                    <h2 id="receiptNumber"></h2><p id="receiptSupplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
+                    <p id="receiptReadonly" class="receipt-error" hidden>На підставі вже створено приход. Кількості можна змінити тільки в 1С.</p>
+                    <button type="button" id="receiptScan" class="action-btn receipt-scan-button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 7v10m3-10v10m4-10v10m3-10v10"/></svg>Сканувати приймання</button>
+                    <div class="receipt-search"><input type="search" id="receiptLineSearch" placeholder="Знайти товар у накладній" aria-label="Знайти товар у накладній"></div>
+                    <p id="receiptProgress" class="workspace-note"></p><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
+                    <div class="receipt-save"><button type="button" id="receiptSave" class="action-btn" disabled>Зберегти в 1С</button></div>
+                </div>
+            </div>
+        </section>
         <nav class="catalog-nav" aria-label="Розділи">
             <div class="catalog-nav-inner">
                     <button type="button" id="catalogBtn" aria-controls="catalogPage" aria-current="page">
@@ -179,6 +198,10 @@
                         <span class="order-count" id="mainOrderCount" hidden></span>
                       </span>
                         Замовлення
+                    </button>
+                    <button type="button" id="receiptsBtn" aria-controls="receiptsPage">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM9 3v4h6V3m-3 7v7m-3-3 3 3 3-3"/></svg>
+                        Прихідні
                     </button>
                     <button type="button" id="invoiceHistoryBtn" aria-label="Історія документів" aria-controls="invoiceHistoryPage">
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6M4.5 9A8 8 0 1 1 4 15m8-7v4l3 2"/></svg>
@@ -237,6 +260,8 @@
     <script src="javascript/features/invoiceHistory.js"></script>
     <script src="javascript/features/shipmentDraft.js"></script>
     <script src="javascript/features/workspace.js"></script>
+    <script src="javascript/features/receipts.js"></script>
+    <script src="javascript/features/receipt-scanner.js"></script>
     <script src="javascript/shipment.js"></script>
     <script src="javascript/features/recentSearches.js"></script>
     <script src="javascript/features/search.js"></script>

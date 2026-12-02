@@ -1,0 +1,187 @@
+// сканер считает приёмку локально; количества уходят в 1с только по кнопке сохранения
+let receiptScanFlow=null, receiptScanStep=null;
+const emptyReceiptVariant=id=>!id || id==='00000000-0000-0000-0000-000000000000';
+function receiptScanActive() {
+    return receiptScanFlow && currentUser===receiptScanFlow.user && receiptState.data===receiptScanFlow.data &&
+        !receiptScanFlow.data.readonly && !receiptState.saving && !receiptState.review && !document.getElementById('receiptsPage').hidden;
+}
+function receiptScanMatches(data,code) {
+    return data.lines.filter(row=>row.barcodes.includes(code) && (!row.scan_codes?.length || row.scan_codes.some(record=>record.barcode===code && (emptyReceiptVariant(record.variant_id) || record.variant_id===row.variant_id))));
+}
+function receiptScanDelta(row,code) {
+    if(!/^(шт|штук[аи]?|од|pcs)\.?$/i.test((row.unit||'').trim()) || !(row.unit_factor>0))return null;
+    const factors=[...new Set((row.scan_codes||[]).filter(record=>record.barcode===code && record.factor>0 && (emptyReceiptVariant(record.variant_id) || record.variant_id===row.variant_id)).map(record=>record.factor/row.unit_factor))];
+    return factors.length===1 && Number.isInteger(factors[0]) && factors[0]>0 ? factors[0] : null;
+}
+function receiptCountAfterScan(row,values,delta) {
+    const base=Object.hasOwn(values,row.line) ? receiptQuantity(values[row.line]) : 0;
+    if(base===null || receiptQuantity(String(base+delta))===null)throw new Error('Спочатку виправте кількість у цьому рядку.');
+    return base+delta;
+}
+function closeReceiptScanChoice() {
+    if(receiptScanStep?.busy)return;
+    receiptScanStep=null;
+    document.getElementById('receiptScanOverlay')?.classList.remove('active');
+    document.getElementById('receiptsPage').inert=false;
+}
+function stopReceiptScanning() {
+    const active=!!receiptScanFlow;
+    receiptScanFlow=null; receiptScanStep=null;
+    document.getElementById('receiptScanOverlay')?.classList.remove('active');
+    document.getElementById('receiptsPage').inert=false;
+    if(active)closeBarcodeScanner();
+}
+function startReceiptScanning() {
+    if(!currentUser || !receiptState.data || receiptState.data.readonly || receiptState.saving || receiptState.review || receiptState.conflict)return;
+    receiptScanFlow={user:currentUser,data:receiptState.data,history:[]};
+    resumeReceiptCamera(false);
+}
+async function resumeReceiptCamera(continuing=true) {
+    if(!receiptScanActive())return;
+    closeReceiptScanChoice();
+    await openBarcodeScanner(continuing,handleReceiptScan,{continuous:true});
+    if(receiptScanActive() && receiptScanFlow.lastText)showReceiptCameraResult(receiptScanFlow.lastText);
+}
+function showReceiptCameraResult(text) {
+    const overlay=document.getElementById('barcodeScannerOverlay');
+    if(!overlay?.classList.contains('active'))return;
+    let result=document.getElementById('receiptCameraResult');
+    if(!result) {
+        result=document.createElement('div'); result.id='receiptCameraResult'; result.className='receipt-camera-result';
+        const output=document.createElement('p');output.setAttribute('role','status');
+        const undo=document.createElement('button');undo.type='button';undo.textContent='Скасувати останній скан';undo.addEventListener('click',undoReceiptScan);
+        result.append(output,undo);overlay.querySelector('.scanner-box').append(result);
+    }
+    result.querySelector('p').textContent=text;
+    result.querySelector('button').disabled=!receiptScanFlow?.history.length;
+}
+function applyReceiptScanValue(row,quantity) {
+    if(!receiptScanActive())return;
+    const previous=receiptState.values[row.line];
+    receiptState.values[row.line]=String(quantity);
+    try{saveReceiptDraft();}catch(error){if(previous===undefined)delete receiptState.values[row.line];else receiptState.values[row.line]=previous;throw new Error('Не вдалося зберегти підрахунок на пристрої. Звільніть пам’ять і повторіть скан.');}
+    receiptScanFlow.history.push({line:row.line,previous,value:String(quantity)});
+    document.getElementById('receiptLineSearch').value='';renderReceiptLines();
+    const extra=quantity>row.expected ? ' · більше за накладну' : '';
+    const text=row.name+' · отримали '+fmt(quantity)+' з '+fmt(row.expected)+' '+row.unit+extra;
+    receiptScanFlow.lastText=text;
+    receiptMessage(text);showReceiptCameraResult(text);
+}
+function undoReceiptScan() {
+    if(!receiptScanActive())return;
+    const item=receiptScanFlow.history.at(-1);if(!item)return;
+    if(receiptState.values[item.line]!==item.value)return showReceiptCameraResult('Кількість уже змінена вручну. Виправте її в накладній.');
+    if(item.previous===undefined)delete receiptState.values[item.line];else receiptState.values[item.line]=item.previous;
+    try{saveReceiptDraft();}catch{receiptState.values[item.line]=item.value;return showReceiptCameraResult('Не вдалося зберегти скасування на пристрої.');}
+    receiptScanFlow.history.pop();receiptScanFlow.lastText='Останній скан скасовано';renderReceiptLines();receiptMessage(receiptScanFlow.lastText);showReceiptCameraResult(receiptScanFlow.lastText);
+}
+async function handleReceiptScan(code) {
+    if(!receiptScanActive())return;
+    const matches=receiptScanMatches(receiptScanFlow.data,code);
+    if(matches.length!==1)return showReceiptScanChoice(code,matches,matches.length===0);
+    acceptReceiptScannedRow(matches[0],code);
+}
+function acceptReceiptScannedRow(row,code) {
+    if(!receiptScanActive())return;
+    try {
+        const delta=receiptScanDelta(row,code);
+        if(delta===null)return showReceiptScanQuantity(row,code);
+        applyReceiptScanValue(row,receiptCountAfterScan(row,receiptState.values,delta));
+    }catch(error){closeBarcodeScanner();receiptMessage(error.message,true);}
+}
+function showReceiptScanChoice(code,matches,unknown) {
+    closeBarcodeScanner();
+    receiptScanStep={code,matches,unknown,mode:'select',selected:null,busy:false};
+    document.getElementById('receiptScanTitle').textContent=unknown ? 'Новий штрихкод' : 'Оберіть товар';
+    document.getElementById('receiptScanDescription').textContent=unknown ? 'Код '+code+' не знайдено в накладній. До якого товару його додати?' : 'Цей штрихкод є в кількох рядках. Оберіть потрібну характеристику й одиницю.';
+    document.getElementById('receiptScanSearch').hidden=false;document.getElementById('receiptScanSearch').value='';
+    document.getElementById('receiptScanQuantityBox').hidden=true;
+    document.getElementById('receiptScanApply').hidden=true;
+    document.getElementById('receiptScanContinue').hidden=false;
+    openReceiptScanChoice();renderReceiptScanChoices();
+}
+function openReceiptScanChoice() {
+    document.getElementById('receiptScanError').textContent='';
+    document.getElementById('receiptScanOverlay').classList.add('active');
+    document.getElementById('receiptsPage').inert=true;
+    document.getElementById('receiptScanClose').focus({preventScroll:true});
+}
+function renderReceiptScanChoices() {
+    if(!receiptScanStep || receiptScanStep.mode!=='select' || !receiptScanActive())return;
+    const query=document.getElementById('receiptScanSearch').value.trim().toLowerCase();
+    const rows=(receiptScanStep.unknown ? receiptScanFlow.data.lines : receiptScanStep.matches).filter(row=>[row.name,row.code,row.variant,row.unit].join(' ').toLowerCase().includes(query));
+    document.getElementById('receiptScanChoices').innerHTML=rows.slice(0,50).map(row=>`<button type="button" data-receipt-scan-row="${row.line}">${escapeHtml(row.name)}<small>${escapeHtml([row.code,row.variant,row.unit].filter(Boolean).join(' · '))} · по накладній ${fmt(row.expected)}</small></button>`).join('') || '<p class="workspace-note">Товарів не знайдено</p>';
+    if(rows.length>50)document.getElementById('receiptScanChoices').insertAdjacentHTML('beforeend','<p class="workspace-note">Знайдіть потрібний товар за назвою або кодом</p>');
+}
+function chooseReceiptScanRow(line) {
+    if(!receiptScanActive() || receiptScanStep?.busy)return;
+    const row=receiptScanFlow.data.lines.find(item=>item.line===line);if(!row)return;
+    const {code,unknown}=receiptScanStep;
+    if(unknown) {
+        receiptScanStep.selected=row;receiptScanStep.mode='barcode';
+        document.getElementById('receiptScanTitle').textContent='Додати додатковий код?';
+        document.getElementById('receiptScanDescription').textContent=code+' → '+row.name+' · '+[row.variant,row.unit].filter(Boolean).join(' · ')+'. Код буде записано в 1С. Наявні штрихкоди залишаться.';
+        document.getElementById('receiptScanSearch').hidden=true;document.getElementById('receiptScanChoices').replaceChildren();
+        const apply=document.getElementById('receiptScanApply');apply.hidden=false;apply.textContent='Додати код і продовжити';
+        document.getElementById('receiptScanContinue').hidden=true;
+    } else {
+        closeReceiptScanChoice();acceptReceiptScannedRow(row,code);
+        if(!receiptScanStep)resumeReceiptCamera();
+    }
+}
+function showReceiptScanQuantity(row,code) {
+    closeBarcodeScanner();receiptScanStep={code,selected:row,mode:'quantity',busy:false};
+    document.getElementById('receiptScanTitle').textContent='Скільки отримали?';
+    document.getElementById('receiptScanDescription').textContent=row.name+' · '+[row.variant,row.unit].filter(Boolean).join(' · ')+' · по накладній '+fmt(row.expected);
+    document.getElementById('receiptScanSearch').hidden=true;document.getElementById('receiptScanChoices').replaceChildren();
+    document.getElementById('receiptScanQuantityBox').hidden=false;
+    document.getElementById('receiptScanUnit').textContent='Усього отримали, '+row.unit;
+    document.getElementById('receiptScanQuantity').value=receiptState.values[row.line] ?? '';
+    const apply=document.getElementById('receiptScanApply');apply.hidden=false;apply.textContent='Застосувати й сканувати далі';
+    document.getElementById('receiptScanContinue').hidden=true;
+    openReceiptScanChoice();document.getElementById('receiptScanQuantity').focus();
+}
+async function submitReceiptScanChoice() {
+    if(!receiptScanActive() || !receiptScanStep || receiptScanStep.busy)return;
+    const step=receiptScanStep,flow=receiptScanFlow,row=step.selected;
+    const error=document.getElementById('receiptScanError');error.textContent='';
+    if(step.mode==='quantity') {
+        const quantity=receiptQuantity(document.getElementById('receiptScanQuantity').value);
+        if(quantity===null){error.textContent='Введіть кількість від нуля, до трьох знаків після коми.';return;}
+        try{applyReceiptScanValue(row,quantity);resumeReceiptCamera();}catch(failure){error.textContent=failure.message;}
+        return;
+    }
+    if(step.mode!=='barcode')return;
+    if(!navigator.onLine){error.textContent='Для нового штрихкоду потрібен зв’язок із 1С. Наявні коди можна сканувати без мережі.';return;}
+    if(!/^[0-9A-Za-z .$/+%_-]{1,30}$/.test(step.code)){error.textContent='Цей код не підходить для штрихкоду товару: дозволено до 30 символів.';return;}
+    step.busy=true;document.getElementById('receiptScanApply').disabled=true;error.textContent='Зберігаємо код у 1С…';
+    try {
+        const data=await receiptResponse(await receiptRequest({action:'barcode'},flow.user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:row.code,barcode:step.code,id:'',previous:'',receipt_id:flow.data.document.id,receipt_line:row.line,revision:flow.data.revision})}));
+        if(data?.ok!==true || data.scan_code?.barcode!==step.code || !Array.isArray(data.barcodes))throw new Error('1С не підтвердила новий код. Перевірте зв’язок і версію модуля.');
+        if(receiptScanFlow!==flow || receiptScanStep!==step || !receiptScanActive())return;
+        for(const item of flow.data.lines.filter(item=>item.product_id===row.product_id)) {
+            if(!item.barcodes.includes(step.code))item.barcodes.push(step.code);
+            item.scan_codes=[...(item.scan_codes||[]).filter(code=>code.barcode!==step.code),data.scan_code];
+        }
+        const codes=data.barcodes.map(record=>record.barcode);
+        for(const item of [...goodsData,..._goodsResults])if(item.code===row.code){item.barcodes=codes;item.barcode=codes[0]||'';}
+        goodsIndexBuilt=false;
+        localDB.saveGoodsBarcodes(flow.user.id,row.code,codes).catch(()=>{});
+        localDB.save('receipt:v1:'+flow.user.id+':'+flow.data.document.id,flow.data).catch(()=>{});
+        step.busy=false;closeReceiptScanChoice();
+        acceptReceiptScannedRow(row,step.code);
+        if(!receiptScanStep)resumeReceiptCamera();
+    } catch(failure) {if(receiptScanFlow===flow && receiptScanStep===step)error.textContent=failure.message || 'Немає підтвердження з 1С. Код не зараховано; повторіть перевірку.';}
+    finally {step.busy=false;document.getElementById('receiptScanApply').disabled=false;}
+}
+function initReceiptScanner() {
+    const overlay=document.createElement('div');overlay.id='receiptScanOverlay';overlay.className='modal-overlay';
+    overlay.innerHTML=`<section class="modal-box" role="dialog" aria-modal="true" aria-labelledby="receiptScanTitle"><div class="modal-header"><h3 id="receiptScanTitle"></h3><button type="button" id="receiptScanClose" class="modal-close" aria-label="Закрити">×</button></div><div class="modal-body"><p id="receiptScanDescription" class="workspace-note"></p><input type="search" id="receiptScanSearch" class="receipt-scan-input" placeholder="Назва або код товару" aria-label="Знайти товар для штрихкоду"><div id="receiptScanChoices" class="receipt-scan-choice"></div><label id="receiptScanQuantityBox" hidden><span id="receiptScanUnit"></span><input id="receiptScanQuantity" class="receipt-scan-input" type="text" inputmode="decimal" autocomplete="off" maxlength="16"></label><p id="receiptScanError" class="workspace-note receipt-error" role="status"></p></div><div class="modal-footer"><button type="button" id="receiptScanApply" class="action-btn"></button><button type="button" id="receiptScanContinue" class="action-btn btn-secondary">Пропустити й сканувати далі</button></div></section>`;
+    document.body.append(overlay);
+    overlay.addEventListener('click',event=>{if(event.target===overlay)closeReceiptScanChoice();});
+    document.getElementById('receiptScanClose').addEventListener('click',closeReceiptScanChoice);
+    document.getElementById('receiptScanContinue').addEventListener('click',()=>resumeReceiptCamera());
+    document.getElementById('receiptScanApply').addEventListener('click',submitReceiptScanChoice);
+    document.getElementById('receiptScanSearch').addEventListener('input',renderReceiptScanChoices);
+    document.getElementById('receiptScanChoices').addEventListener('click',event=>{const button=event.target.closest('[data-receipt-scan-row]');if(button)chooseReceiptScanRow(Number(button.dataset.receiptScanRow));});
+}

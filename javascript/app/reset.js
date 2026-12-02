@@ -29,6 +29,7 @@ function resetAppState() {
     _goodsResults = [];
     _goodsShown = 0;
     resetShipmentPage();
+    resetReceipts();
     openCatalogPage();
     updateMainOrderCount();
     document.getElementById('appWrapper')?.classList.remove('has-results');

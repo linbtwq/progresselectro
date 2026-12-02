@@ -93,8 +93,11 @@ function resolveBarcodeDetectorClass() {
 
 let lastBatchBarcode = '';
 let emptyScanFrames = 0;
+let scannerResultHandler = null;
+let scannerContinuous = false;
+let scannerLastAcceptedAt = 0;
 
-async function openBarcodeScanner(continueBatch = false) {
+async function openBarcodeScanner(continueBatch = false, onResult = null, options = {}) {
     // сначала решаем каким классом будем пользоваться
     const DetectorClass = resolveBarcodeDetectorClass();
     if (!DetectorClass) {
@@ -109,6 +112,8 @@ async function openBarcodeScanner(continueBatch = false) {
 
     // защита от двойного клика
     if (overlay && overlay.classList.contains('active')) return;
+    scannerResultHandler = onResult;
+    scannerContinuous = options.continuous === true;
     if (continueBatch !== true) lastBatchBarcode = '';
     emptyScanFrames = 0;
 
@@ -139,6 +144,10 @@ async function openBarcodeScanner(continueBatch = false) {
     }
 
     const session = ++_scanSession;
+    const oldResult=overlay.querySelector?.('#receiptCameraResult');
+    if(oldResult)oldResult.remove();
+    const hint=overlay.querySelector?.('.scanner-hint');
+    if(hint)hint.textContent=scannerContinuous ? 'Скануйте товар. Для повтору приберіть код із кадру.' : 'Наведіть камеру на штрих-код';
     overlay.classList.add('active');
     overlay.querySelector?.('#scannerCloseBtn')?.focus();
 
@@ -229,20 +238,28 @@ async function startScanLoop() {
         const barcodes = await _barcodeDetector.detect(video);
         if (session !== _scanSession) return;
 
-        if (!barcodes?.length && video.readyState >= 2 && ++emptyScanFrames >= 2) {
+        if (!barcodes?.length && video.readyState >= 2 && ++emptyScanFrames >= (scannerContinuous ? 3 : 2)) {
             lastBatchBarcode = '';
         }
         if (barcodes?.length) {
             emptyScanFrames = 0;
             const code = barcodes[0].rawValue;
-            if (code && code !== lastBatchBarcode) {
+            if (code && code !== lastBatchBarcode && (!scannerContinuous || Date.now()-scannerLastAcceptedAt >= 900)) {
                 lastBatchBarcode = code;
+                scannerLastAcceptedAt = Date.now();
                 if (navigator.vibrate) navigator.vibrate(100);
                 playScanBeep();
 
+                const resultHandler = scannerResultHandler;
+                if(resultHandler && scannerContinuous) {
+                    await resultHandler(code);
+                    if(session === _scanSession)_scanTimerId=setTimeout(startScanLoop,150);
+                    return;
+                }
                 closeBarcodeScanner();
 
-                handleBatchBarcode(code).catch(() => showToast('Не вдалося відкрити товар', true));
+                if (resultHandler) Promise.resolve().then(() => resultHandler(code)).catch(() => showToast('Не вдалося обробити штрихкод', true));
+                else handleBatchBarcode(code).catch(() => showToast('Не вдалося відкрити товар', true));
                 return;
             }
         }
@@ -314,6 +331,8 @@ function initScannerControls(stream, session) {
 }
 
 function closeBarcodeScanner() {
+    scannerResultHandler = null;
+    scannerContinuous = false;
     ++_scanSession;
     const video = document.getElementById('scannerVideo');
     if (video) { video.pause(); video.srcObject = null; }
