@@ -150,6 +150,15 @@
 .quantity-keys .quantity-ok { grid-column: 1 / -1; }
 
 .goods-photo-button { width: 100%; margin-block: 8px; border: 1px solid var(--border); }
+.goods-barcodes { margin-top: 12px; }
+.goods-barcodes summary { cursor: pointer; font-weight: 600; padding-block: 10px; }
+.goods-barcode-list { list-style: none; padding: 0; }
+.goods-barcode-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding-block: 6px; }
+.goods-barcode-list span { overflow-wrap: anywhere; min-width: 0; }
+.barcode-edit, .goods-barcodes [data-barcode-cancel] { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); color: var(--text); }
+.goods-barcodes form { display: grid; gap: 8px; margin-top: 12px; }
+.goods-barcodes input { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font-size: 16px; }
+.goods-barcodes [role="status"] { margin-top: 8px; font-size: .85rem; color: var(--text-muted); }
 
 /* миниатюра появляется только после загрузки фото */
 .goods-photo { display: block; width: 1px; height: 1px; opacity: 0; position: absolute; pointer-events: none; }

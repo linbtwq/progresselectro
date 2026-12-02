@@ -1,3 +1,27 @@
+function goodsStockHtml(item) {
+    const stock = item.stock != null ? Number(item.stock) : null;
+    let stockHtml = '';
+    // остатки показываются без неподтвержденных единиц измерения или порога малого запаса
+    if (Array.isArray(item.stockLocations)) {
+        const locations = item.stockLocations;
+        const total = totalStockQuantity(locations);
+        const orderable = totalStockQuantity(locations.filter(isOrderableStock));
+        if (locations.some(isOrderableStock)) {
+            stockHtml = `<span class="goods-stock ok">${orderable < total ? 'Всього ' + fmt(total) + ' · До замовлення ' + fmt(orderable) : 'В наявності: ' + fmt(total)}</span>`;
+        } else if (total > 0) {
+            stockHtml = `<span class="goods-stock warning">Залишок є в 1С: ${fmt(total)}</span>`;
+        } else {
+            stockHtml = '<span class="goods-stock zero">Немає в наявності</span>';
+        }
+    } else if (stock !== null && Number.isFinite(stock)) {
+        const state = stock > 0 ? 'ok' : stock < 0 ? 'warning' : 'zero';
+        const label = stock > 0 ? 'В наявності: ' + fmt(stock) : stock < 0 ? 'Недостача: ' + fmt(Math.abs(stock)) : 'Немає в наявності';
+        stockHtml = `<span class="goods-stock ${state}">${label}</span>`;
+    }
+
+    return stockHtml;
+}
+
 // ============================================================
 // javascript/features/goods-card.js
 // ============================================================
@@ -22,27 +46,7 @@ function goodsCardHtml(item, idx, query = '', ordered = 0) {
     const code = escapeHtml(item.code || '');
     const name = highlightText(item.name || '—', query);
     const price = Number(item.price) || 0;
-    const stock = item.stock != null ? Number(item.stock) : null;
     const id = escapeHtml(item.id || item.code || '');
-
-    let stockHtml = '';
-    // остатки показываются без неподтвержденных единиц измерения или порога малого запаса
-    if (Array.isArray(item.stockLocations)) {
-        const locations = item.stockLocations;
-        const total = totalStockQuantity(locations);
-        const orderable = totalStockQuantity(locations.filter(isOrderableStock));
-        if (locations.some(isOrderableStock)) {
-            stockHtml = `<span class="goods-stock ok">${orderable < total ? 'Всього ' + fmt(total) + ' · До замовлення ' + fmt(orderable) : 'В наявності: ' + fmt(total)}</span>`;
-        } else if (total > 0) {
-            stockHtml = `<span class="goods-stock warning">Залишок є в 1С: ${fmt(total)}</span>`;
-        } else {
-            stockHtml = '<span class="goods-stock zero">Немає в наявності</span>';
-        }
-    } else if (stock !== null && Number.isFinite(stock)) {
-        const state = stock > 0 ? 'ok' : stock < 0 ? 'warning' : 'zero';
-        const label = stock > 0 ? 'В наявності: ' + fmt(stock) : stock < 0 ? 'Недостача: ' + fmt(Math.abs(stock)) : 'Немає в наявності';
-        stockHtml = `<span class="goods-stock ${state}">${label}</span>`;
-    }
 
     return `
         <button type="button" class="goods-card" aria-haspopup="dialog" data-rendered="1" data-id="${id}" data-code="${code}">
@@ -53,7 +57,7 @@ function goodsCardHtml(item, idx, query = '', ordered = 0) {
             <span class="goods-description">
                 <span class="goods-title">${name}</span>
                 ${code ? `<span class="goods-code">${code}</span>` : ''}
-                ${stockHtml}
+                ${goodsStockHtml(item)}
                 <span class="goods-stock draft-quantity"${ordered ? '' : ' hidden'}>${ordered ? 'У замовленні: ' + fmt(ordered) : ''}</span>
             </span>
             <span class="price-val">${money(price)} ₴</span>
@@ -217,13 +221,15 @@ async function openGoodsDetails(item, trigger, batch = false) {
     const dialog = document.createElement('dialog');
     dialog.className = 'goods-details';
     dialog.setAttribute('aria-label', item.name);
-    const barcode = String(item.barcode || '').trim();
     dialog.innerHTML = '<form method="dialog"><button class="modal-close" aria-label="Закрити">×</button></form>' +
         '<div class="goods-details-body"><h3></h3><p class="goods-details-code"></p><p class="goods-details-price"></p><p role="status"></p>' +
         '<div class="goods-stock-locations" hidden></div>' +
         '<div class="goods-details-photo">' + goodsPhotoHtml(item.code) + '</div>' +
         (goodsPhotoHtml(item.code) ? '<button type="button" class="action-btn btn-secondary goods-photo-button">Завантажити фото</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' : '') +
-        (barcode ? '<p class="goods-details-barcode">Штрихкод ' + escapeHtml(barcode) + '</p>' : '') +
+        '<details class="goods-barcodes"><summary>Штрихкоди</summary><ul class="goods-barcode-list"></ul>' +
+        '<form><label>Штрихкод<input type="text" maxlength="30" autocomplete="off" required></label>' +
+        '<button type="submit" class="action-btn btn-secondary" disabled>Додати штрихкод</button>' +
+        '<button type="button" data-barcode-cancel hidden>Скасувати зміну</button></form><p role="status"></p></details>' +
         '</div>' + (batch ? '<footer class="goods-details-footer"><button type="button" class="action-btn btn-secondary" data-scan-next>Наступний штрихкод</button></footer>' : '');
     dialog.querySelector('h3').textContent = item.name;
     dialog.querySelector('.goods-details-code').textContent = 'Код ' + item.code;
@@ -247,6 +253,7 @@ async function openGoodsDetails(item, trigger, batch = false) {
     }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
+    initGoodsBarcodes(dialog, item, user);
     if (typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') {
         const img = dialog.querySelector('[data-photo-code]');
         if (img) loadGoodsPhoto(img);

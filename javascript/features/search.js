@@ -46,12 +46,20 @@ async function refreshVisibleGoodsPrices(items, container) {
         if (!response.ok) return;
         const data = await response.json();
         if (seq !== _searchSeq || currentUser !== user || results !== _goodsResults || !Array.isArray(data.prices)) return;
-        const prices = new Map(data.prices.filter(row => Number.isFinite(row?.price)).map(row => [row.code, row.price]));
+        const prices = new Map(data.prices.filter(row => Number.isFinite(row?.price)).map(row => [row.code, row]));
         const rows = new Map(Array.from(container.querySelectorAll('.goods-card'), row => [row.dataset.code, row]));
         for (const item of items) {
             if (!prices.has(item.code) || item.price !== previousPrices.get(item)) continue;
-            item.price = prices.get(item.code);
-            const label = rows.get(item.code)?.querySelector('.price-val');
+            const current = prices.get(item.code);
+            item.price = current.price;
+            const row = rows.get(item.code);
+            if (Array.isArray(current.stock_locations)) {
+                item.stockLocations = current.stock_locations;
+                const stock = row?.querySelector('.goods-stock:not(.draft-quantity)');
+                if (stock) stock.outerHTML = goodsStockHtml(item);
+                else row?.querySelector('.goods-description')?.insertAdjacentHTML('beforeend', goodsStockHtml(item));
+            }
+            const label = row?.querySelector('.price-val');
             if (label) label.textContent = money(item.price) + ' ₴';
         }
     } catch {

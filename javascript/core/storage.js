@@ -72,6 +72,27 @@ const localDB = {
         })
     },
 
+    async saveGoodsBarcodes(user, code, barcodes) {
+        const db = await this.getDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(this.store, 'readwrite')
+            const store = tx.objectStore(this.store)
+            const key = 'catalog:v1:' + user
+            const request = store.get(key)
+            request.onsuccess = () => {
+                const saved = request.result
+                if (!Array.isArray(saved?.items)) return
+                for (const item of saved.items) {
+                    if (item.code === code) { item.barcodes = barcodes; item.barcode = barcodes[0] || '' }
+                }
+                store.put(saved, key)
+            }
+            tx.oncomplete = resolve
+            tx.onabort = () => reject(tx.error)
+            tx.onerror = () => reject(tx.error)
+        })
+    },
+
     // читает значение по ключу
     async load(key) {
         const db = await this.getDb()

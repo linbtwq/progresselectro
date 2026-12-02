@@ -1,2 +1,2 @@
 // версия в интерфейсе и ключе кеша service worker
-const APP_VERSION = '0.7.24';
+const APP_VERSION = '0.7.25';

@@ -20,6 +20,8 @@ const vm = require('node:vm');
     let rejectPage = false;
     let secondPageRemoved = false;
     const reused = [];
+    let cachedPagesSupported = false;
+    let checkToken = 'window-one';
     const box = {classList:{add(){},remove(){}},dataset:{}};
     const ctx = vm.createContext({
         AbortController, setTimeout, clearTimeout, navigator, localDB,
@@ -29,7 +31,10 @@ const vm = require('node:vm');
         rememberRecentSearch(){}, goodsCardHtml: row => row.name, fmt:String, escapeHtml:String,
         async fetchFrom1C(url) {
             const params = new URL(url).searchParams;
-            if (params.has('sync')) return {ok:true, json:async()=>({sync_schema:0})};
+            if (params.has('sync')) {
+                if (params.has('refresh')) checkToken += '-manual';
+                return {ok:true, json:async()=>({sync_schema:0, ...(cachedPagesSupported ? {catalog_mode:'cached-pages',check_token:checkToken} : {})})};
+            }
             const cursor = params.get('cursor');
             requests.push(cursor);
             if (cursor && rejectPage) return {ok:false,status:500};
@@ -83,5 +88,27 @@ const vm = require('node:vm');
     await ctx.loadGoodsData({manual:true,silent:true});
     assert.deepEqual(Array.from(ctx.goodsData, product => product.code), ['1']);
     assert.equal(data.get('catalog:v1:a').items.length, 1);
+    // переход со старого журнала без удаления сохраненного каталога
+    const stored = data.get('catalog:v1:a');
+    stored.sync = {epoch:'old', revision:12};
+    stored.savedAt = Date.now() - 600000;
+    cachedPagesSupported = true;
+    vm.runInContext('catalogCapabilityCheckedAt = 0', ctx);
+    const previousCount = requests.length;
+    await ctx.loadGoodsData({silent:true});
+    assert.equal(requests.length, previousCount + 1);
+    assert.equal(data.get('catalog:v1:a').sync, undefined);
+    assert.equal(data.get('catalog:v1:a').items.length, 1);
+    assert.ok(reused.includes(''));
+    const countBeforeCheck = requests.length;
+    vm.runInContext('catalogCapabilityCheckedAt = 0', ctx);
+    await ctx.loadGoodsData({silent:true});
+    assert.equal(requests.length, countBeforeCheck, 'unchanged cache token must skip page requests');
+    checkToken = 'window-two';
+    vm.runInContext('catalogCapabilityCheckedAt = 0', ctx);
+    await ctx.loadGoodsData({silent:true});
+    assert.equal(requests.length, countBeforeCheck + 1, 'expired server window must check page fingerprints');
+    await ctx.loadGoodsData({manual:true,silent:true});
+    assert.match(data.get('catalog:v1:a').checkToken, /manual/);
     console.log('PASS: catalog resume, complete snapshot, alternate barcode, offline search, failed refresh preserves data');
 })().catch(error => { console.error(error); process.exitCode = 1; });

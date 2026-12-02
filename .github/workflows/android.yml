@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +28,10 @@ jobs:
           java-version: 21
           cache: gradle
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
       - name: Load signing key
         env:
           APK_SIGNING_KEYSTORE_BASE64: ${{ secrets.APK_SIGNING_KEYSTORE_BASE64 }}
@@ -49,7 +52,7 @@ jobs:
           bash ./gradlew --no-daemon -PapkVersionCode="$version_code" :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/ProgresElectro.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ProgresElectro.apk" > "$RUNNER_TEMP/apk-certificate.txt"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 343372d249265beeec0a2e7226dce3e22ba4b47272ec95e0d9fb10cee81180f1' "$RUNNER_TEMP/apk-certificate.txt"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 2e1c582df2da752da084045f21456fddc8d34a3dc5ca08909e0fb68fd87d2ec2' "$RUNNER_TEMP/apk-certificate.txt"
       - name: Publish update
         env:
           GH_TOKEN: ${{ github.token }}

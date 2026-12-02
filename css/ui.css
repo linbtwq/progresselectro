@@ -21,6 +21,7 @@
 @keyframes statusPulse { to { opacity: .35; } }
 .menu-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-heading); font-size: .875rem; font-weight: 500; text-align: left; }
 .menu-item:active { background: var(--surface-2); }
+.menu-item { text-decoration: none; }
 .menu-item.danger { color: var(--danger); }
 .menu-icon { color: var(--text-muted); }
 .menu-icon svg { width: 20px; height: 20px; }

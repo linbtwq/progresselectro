@@ -52,7 +52,7 @@ const ASSETS = [
     './javascript/ui/theme.js', './javascript/ui/backToTop.js',
     './javascript/ui/modalDrag.js',
     './javascript/features/invoiceHistory.js', './javascript/features/recentSearches.js', './javascript/features/shipmentDraft.js', './javascript/features/search.js', './javascript/features/goods-card.js',
-    './javascript/app/load.js', './javascript/app/sync.js',
+    './javascript/features/barcodes.js', './javascript/app/load.js', './javascript/app/sync.js',
     './javascript/app/submit.js', './javascript/app/clearCache.js',
     './javascript/app/events.js', './javascript/app/refresh.js', './javascript/app/update.js',
     './javascript/app/reset.js', './javascript/app/init.js',
