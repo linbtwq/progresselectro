@@ -130,9 +130,12 @@ function highlightText(value, query = '') {
 // читает местное время сервиса без зависимости от часового пояса устройства
 function invoiceDateParts(value) {
     if (typeof value === 'string') {
-        const match = value.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+        const text=value.trim();
+        const local=text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+        const normalized=local ? local[3]+'-'+local[2]+'-'+local[1]+' '+(local[4]||'00')+':'+(local[5]||'00')+':'+(local[6]||'00') : text;
+        const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
         if (match) {
-            const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
+            const [year, month, day, hour, minute, second] = match.slice(1).map(part=>Number(part || 0));
             const date = new Date(Date.UTC(year,month-1,day));
             if (date.getUTCFullYear()!==year || date.getUTCMonth()!==month-1 || date.getUTCDate()!==day || hour>23 || minute>59 || (second || 0)>59) return null;
             return {year,month,day,hour,minute};

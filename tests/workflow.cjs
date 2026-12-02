@@ -26,5 +26,8 @@ assert.equal(presentation.formatInvoiceDate('2026-11-03 09:24:00',null,reference
 assert.equal(presentation.formatInvoiceDate('2026-11-02 23:45:00',null,referenceDate),'Вчора, 23:45');
 assert.equal(presentation.formatInvoiceDate('2026-10-30 10:24:00',null,referenceDate),'30.10.2026, 10:24');
 assert.equal(presentation.formatInvoiceDate('2026-02-30 10:00:00',null,referenceDate),'Дата не вказана');
+assert.equal(presentation.formatInvoiceDate('03.11.2026 09:24:00',null,referenceDate),'Сьогодні, 09:24');
+assert.equal(presentation.formatInvoiceDate('30.10.2026 10:24:00',null,referenceDate),'30.10.2026, 10:24');
+assert.equal(presentation.formatInvoiceDate('30.02.2026 10:00:00',null,referenceDate),'Дата не вказана');
 
 console.log('PASS: recent queries, order draft restore, user isolation, receipt fields, draft cleanup, prices, safe highlights, calendar dates');

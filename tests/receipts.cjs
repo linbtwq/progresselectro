@@ -17,7 +17,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
             return {ok:true,json:async()=>({...data,ok:true,revision:'version-two',lines:[{...data.lines[0],quantity:0},data.lines[1]]})};
         }
     });
+    vm.runInContext(fs.readFileSync('javascript/core/utils.js','utf8'),ctx);
     vm.runInContext(fs.readFileSync('javascript/features/receipts.js','utf8'),ctx);
+    for(const date of ['2026-12-02 16:06:24','02.12.2026 16:06:24','02.12.2026','2026-12-02'])assert.equal(ctx.receiptCardDate(date),'02.12.2026');
+    assert.equal(ctx.receiptCardDate('31.11.2026'),'—');assert.equal(ctx.receiptCardDate(null),'—');
+    assert.match(ctx.receiptCardAmount(1200),/1\s200,00 ₴/);assert.match(ctx.receiptCardAmount('1 200,00'),/1\s200,00 ₴/);
+    assert.equal(ctx.receiptCardAmount(null),'—');assert.equal(ctx.receiptCardAmount(''),'—');assert.equal(ctx.receiptCardAmount(0),'0,00 ₴');
     for(const [value,expected] of [['0',0],['1,25',1.25],['2.125',2.125],['-1',null],['1e3',null],['1.1234',null],['',null],['1000000000',null]])assert.equal(ctx.receiptQuantity(value),expected);
     assert.equal(ctx.validReceipt(data),true);assert.equal(ctx.validReceipt({...data,lines:[data.lines[0],data.lines[0]]}),false);
     ctx.testData=data;vm.runInContext('receiptState.data=testData;receiptState.values={1:"0"}',ctx);

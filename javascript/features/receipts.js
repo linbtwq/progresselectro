@@ -77,14 +77,22 @@ async function receiptResponse(response) {
 function renderReceiptList() {
     const container=document.getElementById('receiptList');
     container.innerHTML=receiptState.list.length ? receiptState.list.map(item=>`<button type="button" class="receipt-card" data-receipt="${escapeHtml(item.id)}">
-        <span class="receipt-card-columns"><span><small>Дата</small><span>${escapeHtml(receiptCardDate(item.date))}</span></span><span><small>Вид</small><span class="receipt-kind">Попередня</span></span><span class="receipt-card-amount"><small>Сума</small><b>${Number.isFinite(item.sum) ? money(item.sum)+' ₴' : '—'}</b></span></span>
+        <span class="receipt-card-columns"><span><small>Дата</small><span>${escapeHtml(receiptCardDate(item.date))}</span></span><span><small>Вид</small><span class="receipt-kind">Попередня</span></span><span class="receipt-card-amount"><small>Сума</small><b>${receiptCardAmount(item.sum)}</b></span></span>
         <strong class="receipt-card-supplier">${escapeHtml(item.supplier || 'Контрагента не вказано')}</strong>
         <span class="receipt-card-footer"><span><span>№ ${escapeHtml(item.number)}</span>${item.supplier_number ? `<small>№ постачальника: ${escapeHtml(item.supplier_number)}</small>` : ''}${item.status ? `<small>${escapeHtml(item.status)}</small>` : ''}</span><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span></button>`).join('') : emptyStateHtml('Накладних за вибраний період немає','24px 12px','history');
     document.getElementById('receiptListMore').hidden=!receiptState.cursor;
 }
 function receiptCardDate(value) {
-    const date=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    return date ? date[3]+'.'+date[2]+'.'+date[1] : '—';
+    if(!value)return '—';
+    const date=invoiceDateParts(value);
+    return date ? String(date.day).padStart(2,'0')+'.'+String(date.month).padStart(2,'0')+'.'+date.year : '—';
+}
+function receiptCardAmount(value) {
+    if(typeof value==='string') {
+        const normalized=value.replace(/\s/g,'').replace(',','.');
+        value=/^-?\d+(?:\.\d+)?$/.test(normalized) ? Number(normalized) : null;
+    }
+    return Number.isFinite(value) ? money(value)+' ₴' : '—';
 }
 async function loadReceiptList(more = false) {
     if (!currentUser || receiptState.saving || receiptState.review) return;
