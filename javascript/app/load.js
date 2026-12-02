@@ -10,9 +10,11 @@ function cancelGoodsLoad() {
     _goodsLoadAbort?.abort();
     _goodsLoadAbort = null;
     catalogCapabilityCheckedAt = 0;
+    lastCatalogCheckMetrics = null;
 }
 
 let catalogSavedAt = 0;
+let lastCatalogCheckMetrics = null;
 const CATALOG_REFRESH_INTERVAL = 60000;
 let catalogCapabilityCheckedAt = 0;
 
@@ -116,7 +118,7 @@ async function downloadGoodsData({silent, manual}) {
         const pageInfo = resume ? (checkpoint.pageInfo || []).slice() : [];
         const savedPages = new Map((stored?.pageInfo || []).map(info => [info.cursor, info]));
         const checkedPages = capability.page?.batch_pages === 1 && stored?.pageInfo?.length
-            ? await fetchCatalogBatches(stored.pageInfo, user, controller.signal, active) : new Map();
+            ? await fetchCatalogBatches(stored.pageInfo, user, controller.signal, active, capability.page.batch_size, capability.page.batch_parallelism) : new Map();
         if (!active()) return;
         for (let index = 0; index < pageCount; index++) {
             const page = await localDB.load(key + ':page:' + index);
@@ -215,18 +217,30 @@ async function downloadGoodsData({silent, manual}) {
     }
 }
 
-async function fetchCatalogBatches(pageInfo, user, signal, active) {
+async function fetchCatalogBatches(pageInfo, user, signal, active, batchSize = 3, concurrency = 2) {
+    const size = Number.isInteger(batchSize) && batchSize > 0 ? Math.min(batchSize, 6) : 3;
+    const workers = Number.isInteger(concurrency) && concurrency > 0 ? Math.min(concurrency, 2) : 2;
+    const started = Date.now();
+    const metrics = {requests:0,pages:pageInfo.length,batch_size:size,workers,profiled_batches:0,cache_hits:0,rebuilt:0,lock_ms:0,data_ms:0,cache_write_ms:0,server_total_ms:0,elapsed_ms:0,complete:false};
+    lastCatalogCheckMetrics = metrics;
     const queue=[];
-    for (let index=0; index<pageInfo.length; index+=3) queue.push(pageInfo.slice(index,index+3).map(({cursor,fingerprint})=>({cursor,fingerprint})));
+    for (let index=0; index<pageInfo.length; index+=size) queue.push(pageInfo.slice(index,index+size).map(({cursor,fingerprint})=>({cursor,fingerprint})));
     const pages=new Map();
     let completed=0;
     let failed=false;
     const worker=async()=>{
         while (queue.length && active() && !failed) {
             const batch=queue.shift();
+            metrics.requests++;
             const response=await fetchCatalogPage(apiBase+'/goods?check_pages='+encodeURIComponent(JSON.stringify(batch))+'&u='+encodeURIComponent(user.id),signal);
             if (!active()) return;
             if (!response.ok || response.page?.schema !== 1 || !Array.isArray(response.page.pages) || response.page.pages.length !== batch.length) throw new Error('Не вдалося перевірити порції каталогу');
+            const timings = response.page.timings;
+            if (timings && Number.isFinite(timings.total_ms)) {
+                metrics.profiled_batches++;
+                metrics.server_total_ms += Math.max(0, timings.total_ms);
+                for (const key of ['cache_hits','rebuilt','lock_ms','data_ms','cache_write_ms']) if (Number.isFinite(timings[key])) metrics[key] += Math.max(0, timings[key]);
+            }
             for (const expected of batch) {
                 const matches=response.page.pages.filter(page=>page?.cursor === expected.cursor);
                 if (matches.length !== 1 || matches[0].schema !== 1) throw new Error('Некоректний пакет каталогу');
@@ -237,9 +251,11 @@ async function fetchCatalogBatches(pageInfo, user, signal, active) {
         }
     };
     const run=async()=>{ try { await worker(); } catch(error) { failed=true; throw error; } };
-    const results=await Promise.allSettled([run(),run()]);
+    const results=await Promise.allSettled(Array.from({length:workers},()=>run()));
+    metrics.elapsed_ms = Date.now() - started;
     const failure=results.find(result=>result.status === 'rejected');
     if (failure) throw failure.reason;
+    metrics.complete = true;
     return pages;
 }
 

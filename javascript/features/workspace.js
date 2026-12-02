@@ -56,6 +56,12 @@ async function diagnoseConnection() {
     // в отчёт не попадают пин, код сотрудника, заголовки и тело запросов
     const server=new URL(apiBase);
     connectionReport=['Прогрес Електро '+APP_VERSION,new Date().toISOString(),result,'Час перевірки: '+(Date.now()-started)+' мс','Сервер: '+server.protocol+'//'+server.host+server.pathname,'Клієнт: '+(window.Capacitor?.isNativePlatform?.() ? 'Android APK' : 'Браузер'),'Каталог: '+goodsData.length+' товарів',navigator.userAgent].join('\n');
+    if (typeof lastCatalogCheckMetrics !== 'undefined' && lastCatalogCheckMetrics) {
+        const metrics = lastCatalogCheckMetrics;
+        connectionReport += '\nОстання перевірка каталогу: '+metrics.elapsed_ms+' мс · запитів: '+metrics.requests+' · порцій: '+metrics.pages;
+        if (metrics.profiled_batches) connectionReport += '\nСервер: кеш '+metrics.cache_hits+' · перебудовано '+metrics.rebuilt+' · очікування блокування '+metrics.lock_ms+' мс · дані '+metrics.data_ms+' мс · запис кешу '+metrics.cache_write_ms+' мс';
+        else connectionReport += '\nДля серверних замірів оновіть HTTP-модуль.';
+    }
     output.textContent=connectionReport;
     document.getElementById('copyReportBtn').hidden=false;
 }
