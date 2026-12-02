@@ -93,6 +93,9 @@
             <span>Перевірити оновлення</span>
         </button>
         <p class="settings-section">Дані</p>
+        <button type="button" id="diagnoseBtn" class="menu-item">Перевірити зв’язок із 1С</button>
+        <pre id="connectionReport" class="connection-report" hidden></pre>
+        <button type="button" id="copyReportBtn" class="menu-item" hidden>Скопіювати звіт</button>
         <button id="clearCacheBtn" class="menu-item danger">
             <span>Очистити кеш</span>
             <span class="menu-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></span>
@@ -160,6 +163,7 @@
             <div class="workspace-scroll">
                 <h1 class="page-title" id="invoiceHistoryTitle">Історія документів</h1>
                 <p class="page-description">На цьому пристрої · останні 100 документів</p>
+                <div class="history-filters"><label>Пошук<input id="historySearch" type="search" placeholder="Номер або товар"></label><label>Від<input type="date" id="historyFrom"></label><label>До<input type="date" id="historyTo"></label><button type="button" id="historyReset">Скинути</button></div>
                 <div id="invoiceHistoryBody"></div>
             </div>
         </section>
@@ -232,6 +236,7 @@
     <script src="javascript/ui/quantityKeyboard.js"></script>
     <script src="javascript/features/invoiceHistory.js"></script>
     <script src="javascript/features/shipmentDraft.js"></script>
+    <script src="javascript/features/workspace.js"></script>
     <script src="javascript/shipment.js"></script>
     <script src="javascript/features/recentSearches.js"></script>
     <script src="javascript/features/search.js"></script>

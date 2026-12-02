@@ -126,6 +126,7 @@ async function openBarcodeScanner(continueBatch = false) {
                     <p class="scanner-hint">Наведіть камеру на штрих-код</p>
                 </div>
                 <button id="scannerCloseBtn" type="button">Завершити сканування</button>
+                <div class="scanner-controls"><button type="button" id="scannerTorch" hidden aria-pressed="false">Ліхтарик</button><label id="scannerZoomLabel" hidden>Збільшення<input type="range" id="scannerZoom" aria-label="Збільшення камери"></label></div>
             </div>
         `;
         document.body.appendChild(overlay);
@@ -160,6 +161,7 @@ async function openBarcodeScanner(continueBatch = false) {
         // настраиваем детектор.
         // запрашиваем поддерживаемые форматы у самого класса,
         // чтобы не уронить конструктор полифилла лишними именами.
+        initScannerControls(stream, session);
         const desiredFormats = ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e'];
         let formats = desiredFormats;
 
@@ -278,6 +280,38 @@ async function handleBatchBarcode(code) {
 // сбрасываем флаг inflight и детектор,
 // иначе следующий запуск может подхватить полуживое состояние.
 // ============================================================
+
+function initScannerControls(stream, session) {
+    const torch=document.getElementById('scannerTorch'), zoom=document.getElementById('scannerZoom'), label=document.getElementById('scannerZoomLabel');
+    if (!torch || !zoom || !label) return;
+    torch.hidden=true; label.hidden=true; torch.disabled=false; zoom.disabled=false;
+    const track=stream.getVideoTracks?.()[0];
+    if (!track?.getCapabilities) return;
+    let capabilities;
+    try { capabilities=track.getCapabilities(); } catch { return; }
+    let lit=false;
+    torch.setAttribute('aria-pressed','false');
+    if (capabilities.torch) {
+        torch.hidden=false;
+        torch.onclick=async()=>{
+            if (session !== _scanSession || torch.disabled) return;
+            torch.disabled=true;
+            try { await track.applyConstraints({advanced:[{torch:!lit}]}); if (session === _scanSession) { lit=!lit; torch.setAttribute('aria-pressed',String(lit)); } }
+            catch { if (session === _scanSession) showToast('Камера не дозволила ввімкнути ліхтарик',true); }
+            finally { torch.disabled=false; }
+        };
+    }
+    if (capabilities.zoom && Number.isFinite(capabilities.zoom.min) && capabilities.zoom.max > capabilities.zoom.min) {
+        label.hidden=false; zoom.min=capabilities.zoom.min; zoom.max=capabilities.zoom.max; zoom.step=capabilities.zoom.step || .1; zoom.value=track.getSettings?.().zoom || capabilities.zoom.min;
+        zoom.onchange=async()=>{
+            if (session !== _scanSession) return;
+            zoom.disabled=true;
+            try { await track.applyConstraints({advanced:[{zoom:Number(zoom.value)}]}); }
+            catch { if (session === _scanSession) showToast('Камера не дозволила змінити збільшення',true); }
+            finally { zoom.disabled=false; }
+        };
+    }
+}
 
 function closeBarcodeScanner() {
     ++_scanSession;

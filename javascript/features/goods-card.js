@@ -95,23 +95,58 @@ if (typeof IntersectionObserver === 'function' && typeof MutationObserver === 'f
 }
 
 // загружает фото с кодом сотрудника в заголовке запроса
+const photoRequests = new Map();
+const photoRevisions = new Map();
+let activePhotoDownloads = 0;
+const waitingPhotoDownloads = [];
+async function withPhotoDownloadSlot(work) {
+    if (activePhotoDownloads >= 2) await new Promise(resolve => waitingPhotoDownloads.push(resolve));
+    else activePhotoDownloads++;
+    try { return await work(); }
+    finally { const next = waitingPhotoDownloads.shift(); if (next) next(); else activePhotoDownloads--; }
+}
+
+async function readFreshGoodsPhoto(code, user, key) {
+    if (photoRequests.has(key)) return photoRequests.get(key);
+    const revision = photoRevisions.get(key) || 0;
+    const request = withPhotoDownloadSlot(async () => {
+        if (currentUser !== user) return undefined;
+        const response = await fetchWithTimeout(apiBase + '/goods?photo=' + encodeURIComponent(code), {
+            cache:'no-store', headers:{'X-User-Code':user.id}
+        });
+        if (!response.ok && response.status !== 404) throw new Error('photo');
+        let blob = null;
+        if (response.ok) {
+            if (!/^image\/(jpeg|png|gif)\b/i.test(response.headers.get('Content-Type') || '')) throw new Error('photo');
+            blob = await response.blob();
+            if (blob.size > 1024 * 1024) throw new Error('photo size');
+        }
+        if (currentUser !== user || revision !== (photoRevisions.get(key) || 0)) return undefined;
+        await localDB.save(key, blob);
+        await localDB.save('own:' + key, null);
+        await localDB.save(key + ':checked', Date.now());
+        return blob;
+    });
+    photoRequests.set(key, request);
+    try { return await request; } finally { if (photoRequests.get(key) === request) photoRequests.delete(key); }
+}
+
 async function loadGoodsPhoto(img) {
     if (!currentUser || !img.isConnected) return;
-    const originalSrc = img.getAttribute('src');
+    let originalSrc = img.getAttribute('src');
     try {
         const user = currentUser;
-        const url = apiBase + '/goods?photo=' + encodeURIComponent(img.dataset.photoCode);
         const key = 'catalogPhoto:' + user.id + ':' + img.dataset.photoCode;
         let blob = await localDB.load('own:' + key).catch(() => null);
         if (!blob) blob = await localDB.load(key).catch(() => null);
-        if (!blob && navigator.onLine) {
-            const response = await fetchWithTimeout(url, {headers: {'X-User-Code': user.id}});
-            if (!response.ok || !/^image\/(jpeg|png|gif)\b/i.test(response.headers.get('Content-Type') || '')) return;
-            blob = await response.blob();
-            if (currentUser === user && blob.size <= 1024 * 1024) localDB.save(key, blob).catch(() => {});
-        }
-        if (!blob || currentUser !== user || !img.isConnected || img.getAttribute('src') !== originalSrc) return;
-        showGoodsPhoto(img, blob);
+        if (currentUser !== user || !img.isConnected || img.getAttribute('src') !== originalSrc) return;
+        if (blob) { showGoodsPhoto(img, blob); originalSrc = img.getAttribute('src'); }
+        const checked = await localDB.load(key + ':checked').catch(() => 0);
+        if (!navigator.onLine || Date.now() - Number(checked || 0) < 300000) return;
+        blob = await readFreshGoodsPhoto(img.dataset.photoCode, user, key);
+        if (blob === undefined || currentUser !== user || !img.isConnected || img.getAttribute('src') !== originalSrc) return;
+        if (blob) showGoodsPhoto(img, blob);
+        else { if (img.dataset.photoUrl) URL.revokeObjectURL(img.dataset.photoUrl); delete img.dataset.photoUrl; img.removeAttribute('src'); }
     } catch {}
 }
 
@@ -204,7 +239,9 @@ async function uploadGoodsPhoto(file, code, user) {
         }
         if (!response.ok || (await response.json())?.ok !== true) throw new Error('upload');
         const key = 'catalogPhoto:' + user.id + ':' + code;
+        photoRevisions.set(key, (photoRevisions.get(key) || 0) + 1);
         await Promise.all([localDB.save(key, photo), localDB.save('own:' + key, null)]).catch(() => {});
+        await localDB.save(key + ':checked', Date.now()).catch(() => {});
         if (currentUser !== user) return;
         for (const img of document.querySelectorAll('[data-photo-code]')) {
             if (img.dataset.photoCode === code) showGoodsPhoto(img, photo);
@@ -254,6 +291,7 @@ async function openGoodsDetails(item, trigger, batch = false) {
     document.body.append(dialog);
     dialog.showModal();
     initGoodsBarcodes(dialog, item, user);
+    if (typeof offerUnmatchedBarcode === 'function') offerUnmatchedBarcode(dialog, user);
     if (typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') {
         const img = dialog.querySelector('[data-photo-code]');
         if (img) loadGoodsPhoto(img);

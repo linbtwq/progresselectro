@@ -95,10 +95,15 @@ async function downloadGoodsData({silent, manual}) {
         const capability = await fetchCatalogPage(apiBase + '/goods?sync=state&u=' + encodeURIComponent(user.id) + (manual && !checkpoint?.cursor ? '&refresh=1' : ''), controller.signal);
         if (!active()) return;
         if (!capability.ok) return {kind:'http', status:capability.status};
+        serverResponded = true;
+        setConnectionStatus(true);
         catalogCapabilityCheckedAt = Date.now();
         const cachedPages = capability.page?.catalog_mode === 'cached-pages';
         const checkToken = typeof capability.page?.check_token === 'string' ? capability.page.check_token : undefined;
         if (!manual && checkToken && stored?.checkToken === checkToken) return 'updated';
+        const lastCheck = stored && checkToken ? await localDB.load(key + ':checked').catch(() => null) : null;
+        if (!active()) return;
+        if (!manual && lastCheck && checkToken && lastCheck.snapshotSavedAt === stored?.savedAt && lastCheck.checkToken === checkToken) return 'updated';
         // старый модуль обновляем по кнопке, новый проверяет только контрольные суммы
         if (stored && !cachedPages && !manual) return;
         // продолжаем незавершенную загрузку, если с ее начала прошло меньше суток
@@ -110,6 +115,9 @@ async function downloadGoodsData({silent, manual}) {
         const pages = [];
         const pageInfo = resume ? (checkpoint.pageInfo || []).slice() : [];
         const savedPages = new Map((stored?.pageInfo || []).map(info => [info.cursor, info]));
+        const checkedPages = capability.page?.batch_pages === 1 && stored?.pageInfo?.length
+            ? await fetchCatalogBatches(stored.pageInfo, user, controller.signal, active) : new Map();
+        if (!active()) return;
         for (let index = 0; index < pageCount; index++) {
             const page = await localDB.load(key + ':page:' + index);
             if (!active()) return;
@@ -122,17 +130,20 @@ async function downloadGoodsData({silent, manual}) {
         const seen = new Set(pages.flatMap(page => page.map(item => item.id)));
         const base = apiBase + '/goods?offline=1&fingerprints=1&u=' + encodeURIComponent(user.id);
         let offset = pages.reduce((total, page) => total + page.length, 0);
+        let catalogChanged = !!(resume && pageCount);
         do {
             renderCatalogActivity('Оновлюємо каталог… · ' + fmt(seen.size) + ' товарів');
             const previous = savedPages.get(cursor);
             const fingerprint = previous ? '&fingerprint=' + encodeURIComponent(previous.fingerprint) : '';
-            const response = await fetchCatalogPage(base + '&cursor=' + encodeURIComponent(cursor) + fingerprint, controller.signal);
+            const response = checkedPages.has(cursor) ? {ok:true,page:checkedPages.get(cursor)}
+                : await fetchCatalogPage(base + '&cursor=' + encodeURIComponent(cursor) + fingerprint, controller.signal);
             if (!active()) return;
             serverResponded = true;
             if (!response.ok) return {kind:'http', status:response.status, cursor};
             const page = response.page;
             if (page?.schema !== 1) return 'catalog-schema';
             const reuse = page.unchanged === true && previous && previous.fingerprint === page.fingerprint;
+            if (!reuse) catalogChanged = true;
             const rows = reuse ? stored.items.slice(previous.offset, previous.offset + previous.count) : page.items;
             if (!Array.isArray(rows) || typeof page.next_cursor !== 'string' ||
                 (page.next_cursor && (!rows.length || !/^\d+$/.test(page.next_cursor) || (cursor && Number(page.next_cursor) <= Number(cursor))))) {
@@ -158,7 +169,7 @@ async function downloadGoodsData({silent, manual}) {
             }
             offset += items.length;
             cursor = page.next_cursor;
-            if (cursor) {
+            if (cursor && !checkedPages.size) {
                 // сначала сохраняем порцию, потом курсор для следующей попытки
                 await localDB.save(key + ':page:' + pageCount++, items);
                 if (!active()) return;
@@ -166,6 +177,13 @@ async function downloadGoodsData({silent, manual}) {
             }
         } while (cursor && active());
         if (!active()) return;
+        if (!catalogChanged && checkedPages.size) {
+            await localDB.save(key + ':checked', {snapshotSavedAt:stored.savedAt,checkToken,checkedAt:Date.now()});
+            if (!active()) return;
+            lastLoadedAt = Date.now();
+            setConnectionStatus(true);
+            return 'updated';
+        }
         // заменяем рабочий каталог только после получения всех порций
         const saved = {items: pages.flat(), savedAt: Date.now(), pageInfo, ...(checkToken ? {checkToken} : {})};
         await localDB.commitCatalog(key, saved);
@@ -197,6 +215,34 @@ async function downloadGoodsData({silent, manual}) {
     }
 }
 
+async function fetchCatalogBatches(pageInfo, user, signal, active) {
+    const queue=[];
+    for (let index=0; index<pageInfo.length; index+=3) queue.push(pageInfo.slice(index,index+3).map(({cursor,fingerprint})=>({cursor,fingerprint})));
+    const pages=new Map();
+    let completed=0;
+    let failed=false;
+    const worker=async()=>{
+        while (queue.length && active() && !failed) {
+            const batch=queue.shift();
+            const response=await fetchCatalogPage(apiBase+'/goods?check_pages='+encodeURIComponent(JSON.stringify(batch))+'&u='+encodeURIComponent(user.id),signal);
+            if (!active()) return;
+            if (!response.ok || response.page?.schema !== 1 || !Array.isArray(response.page.pages) || response.page.pages.length !== batch.length) throw new Error('Не вдалося перевірити порції каталогу');
+            for (const expected of batch) {
+                const matches=response.page.pages.filter(page=>page?.cursor === expected.cursor);
+                if (matches.length !== 1 || matches[0].schema !== 1) throw new Error('Некоректний пакет каталогу');
+                pages.set(expected.cursor,matches[0]);
+            }
+            completed+=batch.length;
+            renderCatalogActivity('Перевіряємо зміни · '+completed+' із '+pageInfo.length+' порцій');
+        }
+    };
+    const run=async()=>{ try { await worker(); } catch(error) { failed=true; throw error; } };
+    const results=await Promise.allSettled([run(),run()]);
+    const failure=results.find(result=>result.status === 'rejected');
+    if (failure) throw failure.reason;
+    return pages;
+}
+
 async function fetchCatalogPage(url, signal) {
     const timeout = new AbortController();
     const abort = () => timeout.abort();
@@ -224,7 +270,7 @@ function applyCatalog(saved) {
     catalogSavedAt = saved.savedAt;
     lastLoadedAt = saved.savedAt;
     _dataRevision++;
-    renderCatalogStatus('Каталог доступний офлайн · ' + new Date(saved.savedAt).toLocaleString('uk-UA', {dateStyle:'short', timeStyle:'short'}));
+    renderCatalogStatus('Готовий офлайн · ' + fmt(saved.items.length) + ' товарів · збережено ' + new Date(saved.savedAt).toLocaleString('uk-UA', {dateStyle:'short', timeStyle:'short'}));
 }
 
 function refreshInitialCatalogSearch() {

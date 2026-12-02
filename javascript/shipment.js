@@ -201,6 +201,7 @@ async function submitShipment() {
     };
 
     const btn = document.getElementById('shipmentSendBtn');
+    const historyItems = shipmentItems.filter(item => item.qty > 0).map(item => ({...item,source:item.source ? {...item.source} : undefined}));
 
     const sendingUser = currentUser;
     const draftKey = shipmentDraftKey();
@@ -215,7 +216,7 @@ async function submitShipment() {
         successText: '',
         errorPrefix: 'Не вдалося додати',
         onSuccess: (response, conductError) => {
-            saveInvoiceHistory(sendingUser, {request_id: payload.request_id, items}, response, conductError);
+            saveInvoiceHistory(sendingUser, {request_id: payload.request_id, items:historyItems}, response, conductError);
             clearShipmentDraft(draftKey);
             if (currentUser !== sendingUser) return;
             shipmentSending = false;

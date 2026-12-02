@@ -44,6 +44,8 @@ function openCatalogPage(focusSearch = false) {
 }
 
 function initEventListeners() {
+    initHistoryTools();
+    initConnectionDiagnostics();
     initGoodsSearch();
     initQuantityKeyboard();
     initShipmentPage();

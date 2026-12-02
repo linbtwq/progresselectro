@@ -83,22 +83,38 @@ function buildGoodsIndex() {
     }
 }
 
-function localSearchGoods(query) {
-    const q = String(query || '').trim().toLowerCase();
-    if (!q) return goodsData.slice();
+function normalizeGoodsQuery(value) {
+    return String(value || '').normalize('NFKC').toLowerCase().replace(/,/g, '.')
+        .replace(/(\d)\s*[хx×*]\s*(?=\d)/g, '$1x').replace(/[^\p{L}\p{N}.]+/gu, ' ').trim();
+}
 
-    const results = [];
-    for (let i = 0; i < goodsData.length; i++) {
-        const g = goodsData[i];
-        const name = (g.name || '').toLowerCase();
-        const code = String(g.code || '').toLowerCase();
-        const barcode = String(g.barcode || '').toLowerCase();
-        
-        if (name.includes(q) || code.includes(q) || barcode.includes(q) || g.barcodes?.some(value => value.toLowerCase().includes(q))) {
-            results.push(g);
-        }
-    }
-    return results;
+function switchGoodsKeyboard(value) {
+    const latin = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+    const cyrillic = 'йцукенгшщзхъфывапролджэячсмитьбю';
+    return String(value).toLowerCase().split('').map(letter => {
+        const index = latin.indexOf(letter);
+        if (index >= 0) return cyrillic[index];
+        const reverse = cyrillic.indexOf(letter);
+        return reverse >= 0 ? latin[reverse] : letter;
+    }).join('');
+}
+
+const goodsSearchText = new WeakMap();
+function localSearchGoods(query) {
+    const find = text => {
+        const tokens = normalizeGoodsQuery(text).split(/\s+/).filter(Boolean);
+        return goodsData.filter(item => {
+            const source = [item.name, item.code, item.barcode, ...(item.barcodes || [])].join(' ');
+            let cached = goodsSearchText.get(item);
+            if (!cached || cached.source !== source) { cached = {source, text:normalizeGoodsQuery(source)}; goodsSearchText.set(item,cached); }
+            const haystack = cached.text;
+            return tokens.every(token => haystack.includes(token));
+        });
+    };
+    let results = find(query);
+    if (!results.length && query) results = find(switchGoodsKeyboard(query));
+    const exact = String(query).trim();
+    return results.sort((a, b) => Number(b.code === exact || b.barcodes?.includes(exact)) - Number(a.code === exact || a.barcodes?.includes(exact)));
 }
 
 // повторяет только безопасный поиск при временном сбое, не повторяя отправку документов
@@ -288,6 +304,7 @@ async function searchGoodsByBarcode(barcode) {
 
         if (seq !== _searchSeq) return;
         if (!items.length) {
+            if (typeof showUnmatchedBarcode === 'function') setTimeout(() => { if (seq === _searchSeq && currentUser) showUnmatchedBarcode(clean, currentUser); }, 0);
             resultsContainer.innerHTML = emptyStateHtml(`Товар зі штрихкодом ${clean} не знайдено`, '36px 20px', 'search');
             showToast(`Не знайдено: ${clean}`, true);
             return;
