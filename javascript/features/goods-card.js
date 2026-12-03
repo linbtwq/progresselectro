@@ -253,26 +253,38 @@ async function uploadGoodsPhoto(file, code, user) {
 }
 
 // открывает сведения о товаре и проверяет доступность в 1с
-async function openGoodsDetails(item, trigger, batch = false) {
+async function openGoodsDetails(item, trigger, batch = false, options = {}) {
     const user = currentUser;
+    const receipt=options.receipt;
     const dialog = document.createElement('dialog');
     dialog.className = 'goods-details';
     dialog.setAttribute('aria-label', item.name);
     dialog.innerHTML = '<form method="dialog"><button class="modal-close" aria-label="Закрити">×</button></form>' +
-        '<div class="goods-details-body"><h3></h3><p class="goods-details-code"></p><p class="goods-details-price"></p><p role="status"></p>' +
+        '<div class="goods-details-body"><h3></h3><p class="goods-details-code"></p><p class="goods-details-price"></p><p class="goods-details-stock-status" role="status"></p>' +
         '<div class="goods-stock-locations" hidden></div>' +
         '<div class="goods-details-photo">' + goodsPhotoHtml(item.code) + '</div>' +
         (goodsPhotoHtml(item.code) ? '<button type="button" class="action-btn btn-secondary goods-photo-button">Завантажити фото</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' : '') +
-        '<details class="goods-barcodes"><summary>Штрихкоди</summary><ul class="goods-barcode-list"></ul>' +
+        '<details class="goods-barcodes"'+(receipt ? ' open' : '')+'><summary>Штрихкоди</summary><ul class="goods-barcode-list"></ul>' +
         '<form><label>Штрихкод<input type="text" maxlength="30" autocomplete="off" required></label>' +
         '<button type="submit" class="action-btn btn-secondary" disabled>Додати штрихкод</button>' +
         '<button type="button" data-barcode-cancel hidden>Скасувати зміну</button></form><p role="status"></p></details>' +
         '</div>' + (batch ? '<footer class="goods-details-footer"><button type="button" class="action-btn btn-secondary" data-scan-next>Наступний штрихкод</button></footer>' : '');
     dialog.querySelector('h3').textContent = item.name;
     dialog.querySelector('.goods-details-code').textContent = 'Код ' + item.code;
+    if(receipt) {
+        dialog.dataset.receiptId=options.receiptId;
+        const info=document.createElement('dl');info.className='receipt-product-info';
+        const fields=[['Характеристика',receipt.variant],['Одиниця виміру',receipt.unit],['По накладній',fmt(receipt.expected)+' '+receipt.unit],['Отримали',receipt.received===null ? 'Не вказано' : fmt(receipt.received)+' '+receipt.unit]];
+        if(Number.isFinite(receipt.price))fields.push(['Закупівельна ціна',money(receipt.price)+' ₴']);
+        if(Number.isFinite(receipt.sum))fields.push(['Сума рядка в 1С',money(receipt.sum)+' ₴']);
+        info.innerHTML=fields.filter(([,value])=>value).map(([label,value])=>'<div><dt>'+escapeHtml(label)+'</dt><dd>'+escapeHtml(String(value))+'</dd></div>').join('');
+        dialog.querySelector('.goods-details-code').after(info);
+    }
     const price = dialog.querySelector('.goods-details-price');
-    price.textContent = money(item.price) + ' ₴';
-    const status = dialog.querySelector('[role="status"]');
+    price.hidden=!Number.isFinite(item.price);
+    price.textContent = (receipt ? 'Ціна продажу: ' : '')+money(item.price) + ' ₴';
+    const status = dialog.querySelector('.goods-details-stock-status');
+    if(receipt)price.after(dialog.querySelector('.goods-barcodes'));
     status.textContent = 'Перевіряємо наявність…';
     const controller = new AbortController();
     let scanNext = false;
@@ -290,8 +302,8 @@ async function openGoodsDetails(item, trigger, batch = false) {
     }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
-    initGoodsBarcodes(dialog, item, user);
-    if (typeof offerUnmatchedBarcode === 'function') offerUnmatchedBarcode(dialog, user);
+    initGoodsBarcodes(dialog, item, user,options.barcodes);
+    if (!receipt && typeof offerUnmatchedBarcode === 'function') offerUnmatchedBarcode(dialog, user);
     if (typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') {
         const img = dialog.querySelector('[data-photo-code]');
         if (img) loadGoodsPhoto(img);
@@ -389,7 +401,7 @@ async function openGoodsDetails(item, trigger, batch = false) {
             const orderable = totalStockQuantity(available);
             section.innerHTML = `<div class="stock-total"><strong>Загальний залишок</strong><b>${fmt(total)}</b></div>` +
                 (orderable < total ? `<div class="stock-total"><strong>До замовлення</strong><b>${fmt(orderable)}</b></div>` : '') +
-                (available.length ? '<section class="stock-group"><h4>Можна замовити</h4>' + renderStockGroups(available, true) + '</section>' : '') +
+                (available.length ? '<section class="stock-group"><h4>'+(receipt ? 'Доступні залишки' : 'Можна замовити')+'</h4>' + renderStockGroups(available, !receipt) + '</section>' : '') +
                 (unavailable.length ? '<section class="stock-group"><h4>Інші залишки в 1С</h4>' + renderStockGroups(unavailable, false) + '</section>' : '');
             section.hidden = false;
             section.onclick = event => {
@@ -400,8 +412,9 @@ async function openGoodsDetails(item, trigger, batch = false) {
         }
         const currentPrice = result.price ?? match?.price ?? available[0]?.price;
         if (!saved && Number.isFinite(currentPrice)) {
-            const priceText = money(currentPrice) + ' ₴';
+            const priceText = (receipt ? 'Ціна продажу: ' : '')+money(currentPrice) + ' ₴';
             item.price = currentPrice;
+            price.hidden=false;
             price.textContent = priceText;
             const rowPrice = trigger?.querySelector('.price-val');
             if (rowPrice) rowPrice.textContent = priceText;

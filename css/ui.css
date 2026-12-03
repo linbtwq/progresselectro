@@ -57,6 +57,9 @@
 .receipt-search input { min-width:0; flex:1; padding:10px; min-height:44px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); font:inherit; }
 .receipt-search button { width:auto; padding:10px 12px; font-size:.8rem; }
 .incoming-line { display:grid; gap:7px; padding:14px; margin:10px 0; background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow-wrap:anywhere; }
+.receipt-product-open { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:44px; padding:0; border:0; background:transparent; text-align:left; color:var(--text-heading); font:inherit; }
+.receipt-product-open strong { min-width:0; }
+.receipt-product-open svg { flex-shrink:0; color:var(--text-muted); }
 .receipt-quantities { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:center; font-size:.85rem; }
 .receipt-quantities label { display:grid; gap:4px; color:var(--text-muted); }
 .receipt-quantities input { min-width:0; width:100%; min-height:44px; padding:8px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text-heading); font:inherit; font-size:1rem; }

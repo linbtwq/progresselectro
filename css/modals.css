@@ -153,9 +153,15 @@
 .goods-barcodes { margin-top: 12px; }
 .goods-barcodes summary { cursor: pointer; font-weight: 600; padding-block: 10px; }
 .goods-barcode-list { list-style: none; padding: 0; }
-.goods-barcode-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding-block: 6px; }
+.goods-barcode-list li { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; border-bottom:1px solid var(--border); padding-block:12px; }
+.goods-barcode-list li > span { grid-column:1 / -1; font-family:monospace; font-size:1.05rem; user-select:all; -webkit-user-select:all; }
 .goods-barcode-list span { overflow-wrap: anywhere; min-width: 0; }
-.barcode-edit, .goods-barcodes [data-barcode-cancel] { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); color: var(--text); }
+.barcode-edit, .barcode-copy, .goods-barcodes [data-barcode-cancel] { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); color: var(--text); }
+.barcode-edit:disabled { opacity:.5; }
+.receipt-product-info { display:grid; gap:8px; padding:12px; margin-top:12px; border:1px solid var(--border); border-radius:12px; font-size:.85rem; }
+.receipt-product-info > div { display:flex; justify-content:space-between; gap:12px; }
+.receipt-product-info dt { color:var(--text-muted); }
+.receipt-product-info dd { text-align:right; }
 .goods-barcodes form { display: grid; gap: 8px; margin-top: 12px; }
 .goods-barcodes input { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font-size: 16px; }
 .goods-barcodes [role="status"] { margin-top: 8px; font-size: .85rem; color: var(--text-muted); }
@@ -209,13 +215,14 @@
 .goods-details { position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 520px); max-height: 91dvh; padding: 0; overflow: hidden; border: 1px solid var(--border); border-bottom: 0; border-radius: 24px 24px 0 0; background: var(--surface); color: var(--text-heading); }
 .goods-details[open] { display: flex; flex-direction: column; }
 .goods-details::backdrop { background: var(--overlay); }
-.goods-details form { position: relative; display: flex; justify-content: flex-end; padding: 8px 14px 0; flex-shrink: 0; }
-.goods-details form::before { content: ''; position: absolute; top: 10px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 4px; background: var(--surface-3); }
+.goods-details > form { position: relative; display: flex; justify-content: flex-end; padding: 8px 14px 0; flex-shrink: 0; }
+.goods-details > form::before { content: ''; position: absolute; top: 10px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 4px; background: var(--surface-3); }
 .goods-details .modal-close { border-color: transparent; }
 .goods-details-body { padding: 0 18px 16px; overflow-y: auto; overflow-wrap: anywhere; }
 .goods-details h3 { font-size: 1.15rem; line-height: 1.3; }
 .goods-details p { margin-top: 5px; color: var(--text-muted); font-size: .875rem; }
 .goods-details .goods-details-price { margin-top: 10px; color: var(--text-heading); font-size: 1.5rem; font-weight: 700; }
+.goods-details[data-receipt-id] .goods-details-price { font-size:1.1rem; }
 .goods-details .available { color: var(--success); }
 .goods-stock-locations { display: grid; gap: 10px; margin-top: 12px; font-size: .875rem; }
 .stock-total { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface-2); }

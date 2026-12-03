@@ -43,6 +43,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     confirmed=true;mode='same';await ctx.submitReceipt();assert.equal(posted,beforeConfirmation+1);
     assert.equal(payload.lines.length,2);assert.equal(payload.lines[0].quantity,10);assert.equal(payload.lines[1].quantity,3);
     assert.equal(element('receiptMessage').textContent,'Кількості підтверджено в 1С');
+    const syncData={...data,lines:[{...data.lines[0],barcodes:['old'],scan_codes:[{barcode:'old',factor:12,variant_id:'variant'}]}]};
+    ctx.syncData=syncData;vm.runInContext('receiptState.data=syncData',ctx);
+    ctx.syncReceiptProductBarcodes(syncData,user,syncData.lines[0],[{barcode:'new'}],{previous:'old',barcode:'new',source:'save'});
+    assert.equal(syncData.lines[0].barcodes[0],'new');assert.equal(syncData.lines[0].scan_codes[0].barcode,'new');assert.equal(syncData.lines[0].scan_codes[0].factor,12);assert.equal(syncData.lines[0].quantity,10);
+    ctx.syncReceiptProductBarcodes(syncData,user,syncData.lines[0],[{barcode:'new'},{barcode:'extra'}],{source:'save',scanCode:{barcode:'extra',factor:1,variant_id:'variant'}});
+    assert.equal(syncData.lines[0].scan_codes.find(code=>code.barcode==='extra').factor,1);
+    ctx.syncReceiptProductBarcodes(syncData,{id:'other'},syncData.lines[0],[],{source:'read'});assert.equal(syncData.lines[0].barcodes.length,2,'another user must not overwrite receipt codes');
     vm.runInContext('receiptState.data.readonly=true;receiptState.values={1:"1"}',ctx);const count=posted;await ctx.submitReceipt();assert.equal(posted,count);
     ctx.currentUser={id:'other'};assert.equal(ctx.receiptDraftKey('receipt-id'),'receiptDraft:other:receipt-id');
     ctx.fetchWithTimeout=async(_,options)=>({ok:true,status:200,json:()=>new Promise((resolve,reject)=>{const abort=()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'}));if(options.signal.aborted)abort();else options.signal.addEventListener('abort',abort,{once:true});})});

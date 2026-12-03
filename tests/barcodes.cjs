@@ -14,11 +14,12 @@ const vm = require('node:vm');
     const user={id:'employee'};
     const product={code:'1025',barcodes:['123'],barcode:'123'};
     const requests=[];
-    let rejectWrite=false, confirmed=true, persisted;
+    let rejectWrite=false, confirmed=true, persisted;const copied=[],changes=[];
     const ctx=vm.createContext({
         currentUser:user, goodsData:[product], _goodsResults:[], goodsIndexBuilt:true,
         apiBase:'http://store', APP_CONFIG:{sendTimeoutMs:100},
         document:{createElement:node}, window:{confirm:()=>confirmed},
+        navigator:{clipboard:{async writeText(value){copied.push(value);}}},
         localDB:{async saveGoodsBarcodes(userId, code, codes) { persisted={userId,code,codes}; }},
         async fetchWithTimeout(url, options) {
             requests.push({url,options});
@@ -29,7 +30,7 @@ const vm = require('node:vm');
         }
     });
     vm.runInContext(fs.readFileSync('javascript/features/barcodes.js','utf8'),ctx);
-    ctx.initGoodsBarcodes(dialog, product, user);
+    ctx.initGoodsBarcodes(dialog, product, user,{addContext:{receipt_id:'receipt',receipt_line:1,revision:'version'},onChange:(records,change)=>changes.push({records,change})});
     await new Promise(setImmediate);
     assert.equal(save.disabled,false);
     input.value='00123456';
@@ -37,6 +38,9 @@ const vm = require('node:vm');
     assert.equal(JSON.parse(requests.at(-1).options.body).barcode,'00123456');
     assert.equal(product.barcodes[0],'00123456');
     assert.equal(persisted.code,'1025');
+    assert.equal(JSON.parse(requests.at(-1).options.body).receipt_id,'receipt');
+    await list.children[0].children[2].handlers.click();assert.deepEqual(copied,['00123456']);assert.match(status.textContent,/скопійовано/);
+    assert.equal(changes.at(-1).change.source,'save');
     list.children[0].children[1].handlers.click();
     confirmed=false; input.value='789';
     const count=requests.length;
@@ -46,8 +50,13 @@ const vm = require('node:vm');
     await form.handlers.submit({preventDefault(){}});
     assert.equal(JSON.parse(requests.at(-1).options.body).id,'unit');
     assert.equal(JSON.parse(requests.at(-1).options.body).previous,'00123456');
+    assert.equal(JSON.parse(requests.at(-1).options.body).receipt_id,undefined,'editing must preserve the selected unit, not clone the receipt unit');
     assert.equal(product.barcodes[0],'00123456');
     assert.match(status.textContent,/іншому товару/);
     assert.equal(save.disabled,false);
-    console.log('PASS: leading zeros, add and edit payloads, confirmation cancellation, failed write preserves barcode, offline persistence');
+    let resolveWrite;ctx.fetchWithTimeout=()=>new Promise(resolve=>resolveWrite=resolve);
+    input.value='00999';const pending=form.handlers.submit({preventDefault(){}});dialog.open=false;
+    resolveWrite({ok:true,json:async()=>({ok:true,barcodes:[{id:'unit',barcode:'00999'}]})});await pending;
+    assert.equal(product.barcodes[0],'00999','confirmed writes must update cached codes even after closing the dialog');
+    console.log('PASS: leading zeros, copy, receipt unit on add, existing unit on edit, confirmation cancellation, failed write preserves barcode, close during write, offline persistence');
 })().catch(error => {console.error(error);process.exitCode=1;});

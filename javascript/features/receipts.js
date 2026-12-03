@@ -28,6 +28,7 @@ function receiptMessage(text, error = false) {
     const output=document.getElementById('receiptMessage'); output.textContent=text; output.classList.toggle('receipt-error',error);
 }
 function resetReceipts() {
+    document.querySelectorAll('dialog[data-receipt-id]').forEach(dialog=>dialog.close());
     if(typeof stopReceiptScanning==='function')stopReceiptScanning();
     ++receiptListSeq; ++receiptDocSeq; receiptListAbort?.abort(); receiptDocAbort?.abort();
     if (receiptState.review) document.getElementById('confirmDialogCancel')?.click();
@@ -168,12 +169,37 @@ function renderReceiptLines() {
     const matches=data.lines.filter(row=>[row.name,row.code,row.variant,...row.barcodes].join(' ').toLowerCase().includes(query));
     document.getElementById('receiptLines').innerHTML=matches.slice(0,receiptState.shown).map(row=>{
         const value=Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : String(row.quantity);
-        return `<article class="incoming-line" data-receipt-line="${row.line}"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml([row.code,row.variant,row.unit].filter(Boolean).join(' · '))}</small>
+        return `<article class="incoming-line" data-receipt-line="${row.line}"><button type="button" class="receipt-product-open" data-receipt-product="${row.line}" aria-haspopup="dialog"><strong>${escapeHtml(row.name)}</strong><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><small>${escapeHtml([row.code,row.variant,row.unit].filter(Boolean).join(' · '))}</small>
             <div class="receipt-quantities"><span>По накладній<br><b>${fmt(row.expected)} ${escapeHtml(row.unit || '')}</b></span><label>Отримали, ${escapeHtml(row.unit || 'од.')}<input type="text" inputmode="decimal" autocomplete="off" maxlength="16" data-receipt-quantity="${row.line}" aria-label="Фактична кількість: ${escapeHtml(row.name)}" value="${escapeHtml(value)}" ${data.readonly ? 'disabled' : ''}></label></div>
             <small data-receipt-difference="${row.line}" role="status"></small></article>`;
     }).join('') || '<p class="workspace-note">Товарів не знайдено</p>';
     document.getElementById('receiptLinesMore').hidden=matches.length <= receiptState.shown;
     updateReceiptSummary();
+}
+function syncReceiptProductBarcodes(data,user,row,records,change) {
+    if(currentUser!==user || receiptState.data!==data)return;
+    const codes=records.map(record=>record.barcode);
+    for(const line of data.lines.filter(line=>line.product_id===row.product_id)) {
+        let mappings=(line.scan_codes||[]).flatMap(record=>{
+            if(change.previous && record.barcode===change.previous)return [{...record,barcode:change.barcode}];
+            return codes.includes(record.barcode) ? [record] : [];
+        });
+        if(change.scanCode)mappings=[...mappings.filter(record=>record.barcode!==change.scanCode.barcode),change.scanCode];
+        line.scan_codes=mappings;line.barcodes=[...codes];
+    }
+    localDB.save('receipt:v1:'+user.id+':'+data.document.id,data).catch(()=>{});
+}
+function openReceiptProduct(line,trigger) {
+    const data=receiptState.data,user=currentUser;
+    if(!data || !user || receiptState.saving || receiptState.review || document.querySelector('dialog[open]'))return;
+    const row=data.lines.find(row=>row.line===line);if(!row)return;
+    const cached=goodsData.find(item=>item.code===row.code);
+    const item={...cached,name:row.name,code:row.code,barcodes:row.barcodes,barcode:row.barcodes[0]||''};
+    const receipt={...row,received:receiptQuantity(receiptState.values[row.line] ?? row.quantity)};
+    openGoodsDetails(item,trigger,false,{receipt,receiptId:data.document.id,barcodes:{
+        addContext:data.readonly ? undefined : {receipt_id:data.document.id,receipt_line:row.line,revision:data.revision},
+        onChange:(records,change)=>syncReceiptProductBarcodes(data,user,row,records,change)
+    }}).catch(()=>{if(currentUser===user)receiptMessage('Не вдалося відкрити картку товару',true);});
 }
 function updateReceiptSummary() {
     const data=receiptState.data;
@@ -267,6 +293,11 @@ function initReceipts() {
         receiptState.values[input.dataset.receiptQuantity]=input.value;
         try {saveReceiptDraft();}catch{receiptMessage('Не вдалося зберегти кількості на пристрої. Не закривайте накладну до відправлення в 1С.',true);}
         updateReceiptSummary();
+    });
+    document.getElementById('receiptLines').addEventListener('click',event=>{
+        if(event.target.closest('input,label'))return;
+        const row=event.target.closest('[data-receipt-line]');
+        if(row)openReceiptProduct(Number(row.dataset.receiptLine),row.querySelector('[data-receipt-product]'));
     });
     document.getElementById('receiptScan').addEventListener('click',startReceiptScanning);
     initReceiptScanner();

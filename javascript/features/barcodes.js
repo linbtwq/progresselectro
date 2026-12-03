@@ -1,5 +1,17 @@
 // список читаем из 1с, чтобы редактировать конкретную единицу измерения
-function initGoodsBarcodes(dialog, item, user) {
+async function copyGoodsBarcode(code, dialog) {
+    try {
+        if(navigator.clipboard?.writeText) {await navigator.clipboard.writeText(code);return;}
+    } catch {}
+    const previous=document.activeElement;
+    const field=document.createElement('textarea');field.value=code;field.readOnly=true;
+    field.style.cssText='position:fixed;opacity:0;pointer-events:none';
+    dialog.append(field);field.focus();field.select();
+    try {if(!document.execCommand('copy'))throw new Error('Не вдалося скопіювати. Виділіть код і скопіюйте вручну.');}
+    finally {field.remove();if(previous?.isConnected)previous.focus({preventScroll:true});}
+}
+
+function initGoodsBarcodes(dialog, item, user, options = {}) {
     const section = dialog.querySelector('.goods-barcodes');
     const list = section.querySelector('.goods-barcode-list');
     const form = section.querySelector('form');
@@ -20,6 +32,7 @@ function initGoodsBarcodes(dialog, item, user) {
             edit.type = 'button';
             edit.className = 'barcode-edit';
             edit.textContent = 'Змінити';
+            edit.disabled = !record.id || save.disabled;
             edit.addEventListener('click', () => {
                 if (save.disabled) return;
                 selected = record;
@@ -28,7 +41,13 @@ function initGoodsBarcodes(dialog, item, user) {
                 cancel.hidden = false;
                 input.focus();
             });
-            row.append(code, edit);
+            const copy=document.createElement('button');copy.type='button';copy.className='barcode-copy';copy.textContent='Копіювати';
+            copy.ariaLabel='Копіювати штрихкод '+record.barcode;
+            copy.addEventListener('click',async()=>{
+                try {await copyGoodsBarcode(record.barcode,dialog);if(active())status.textContent='Штрихкод скопійовано';}
+                catch(error){if(active())status.textContent=error.message || 'Не вдалося скопіювати штрихкод';}
+            });
+            row.append(code, edit, copy);
             list.append(row);
         }
     };
@@ -49,9 +68,10 @@ function initGoodsBarcodes(dialog, item, user) {
             if (!active()) return;
             if (!Array.isArray(data.barcodes)) throw new Error('format');
             records = data.barcodes;
-            render();
-            status.textContent = records.length ? '' : 'Штрихкодів поки немає';
             save.disabled = false;
+            render();
+            options.onChange?.(records,{source:'read'});
+            status.textContent = records.length ? '' : 'Штрихкодів поки немає';
         } catch {
             if (active()) status.textContent = 'Для редагування потрібен зв’язок із 1С. Закрийте й відкрийте картку, щоб повторити.';
         }
@@ -72,20 +92,25 @@ function initGoodsBarcodes(dialog, item, user) {
         try {
             const response = await fetchWithTimeout(apiBase + '/goods?action=barcode', {
                 method:'POST', headers:{'Content-Type':'application/json','X-User-Code':user.id},
-                body:JSON.stringify({code:item.code, barcode, id:selected?.id || '', previous:selected?.barcode || ''})
+                body:JSON.stringify({code:item.code, barcode, id:selected?.id || '', previous:selected?.barcode || '',...(!selected ? options.addContext : {})})
             }, APP_CONFIG.sendTimeoutMs);
             const data = await response.json();
-            if (!response.ok || data.ok !== true || !Array.isArray(data.barcodes)) throw new Error(data.error || 'Не вдалося записати штрихкод у 1С');
-            if (!active()) return;
+            if (!response.ok || data.ok !== true || !Array.isArray(data.barcodes) || !data.barcodes.some(record=>record.barcode===barcode)) throw new Error(data.error || 'Не вдалося записати штрихкод у 1С');
+            if (currentUser !== user) return;
+            const previous=selected?.barcode || '';
             records = data.barcodes;
             const codes = records.map(record => record.barcode);
             for (const product of [...goodsData, ..._goodsResults, item]) {
                 if (product.code === item.code) { product.barcodes = codes; product.barcode = codes[0] || ''; }
             }
             goodsIndexBuilt = false;
-            render();
-            reset();
-            status.textContent = 'Збережено в 1С';
+            options.onChange?.(records,{source:'save',previous,barcode,scanCode:data.scan_code});
+            if(active()) {
+                save.disabled=false;
+                render();
+                reset();
+                status.textContent = 'Збережено в 1С';
+            }
             try { await localDB.saveGoodsBarcodes(user.id, item.code, codes); }
             catch { if (active()) status.textContent = 'Збережено в 1С. Локальний кеш оновиться після синхронізації.'; }
         } catch (error) {
