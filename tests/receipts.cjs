@@ -14,7 +14,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
         async fetchWithTimeout(url,options){posted++;payload=JSON.parse(options.body);assert.equal(options.method,'POST');assert.match(url,/action=receipt/);
             if(mode==='timeout')throw new Error('Failed to fetch');
             if(mode==='conflict')return {ok:false,status:409,json:async()=>({error:'Накладну змінив інший співробітник'})};
-            return {ok:true,json:async()=>({...data,ok:true,revision:'version-two',lines:[{...data.lines[0],quantity:0},data.lines[1]]})};
+            return {ok:true,json:async()=>({...data,ok:true,revision:'version-two',lines:mode==='same' ? data.lines : [{...data.lines[0],quantity:0},data.lines[1]]})};
         }
     });
     vm.runInContext(fs.readFileSync('javascript/core/utils.js','utf8'),ctx);
@@ -36,11 +36,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     mode='ok';await ctx.submitReceipt();assert.equal(storage.has('receiptDraft:employee:receipt-id'),false);
     assert.equal(vm.runInContext('receiptState.data.lines[0].quantity',ctx),0);
     assert.equal(vm.runInContext('receiptState.saving',ctx),false);
+    vm.runInContext('receiptState.data=testData;receiptState.values={}',ctx);ctx.updateReceiptSummary();
+    assert.equal(element('receiptSave').disabled,false,'unchanged quantities must be confirmable');
+    assert.equal(element('receiptSave').textContent,'Підтвердити кількості');
+    const beforeConfirmation=posted;confirmed=false;await ctx.submitReceipt();assert.equal(posted,beforeConfirmation,'cancel unchanged confirmation must not post');
+    confirmed=true;mode='same';await ctx.submitReceipt();assert.equal(posted,beforeConfirmation+1);
+    assert.equal(payload.lines.length,2);assert.equal(payload.lines[0].quantity,10);assert.equal(payload.lines[1].quantity,3);
+    assert.equal(element('receiptMessage').textContent,'Кількості підтверджено в 1С');
     vm.runInContext('receiptState.data.readonly=true;receiptState.values={1:"1"}',ctx);const count=posted;await ctx.submitReceipt();assert.equal(posted,count);
     ctx.currentUser={id:'other'};assert.equal(ctx.receiptDraftKey('receipt-id'),'receiptDraft:other:receipt-id');
     ctx.fetchWithTimeout=async(_,options)=>({ok:true,status:200,json:()=>new Promise((resolve,reject)=>{const abort=()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'}));if(options.signal.aborted)abort();else options.signal.addEventListener('abort',abort,{once:true});})});
     await assert.rejects(ctx.receiptRequest({receipt:'receipt-id'},user),error=>error.name!=='AbortError' && /Час очікування/.test(error.message),'body timeout must show an error, not leave a loading message');
     const canceled=new AbortController();const request=ctx.receiptRequest({receipt:'receipt-id'},user,{signal:canceled.signal});
     await Promise.resolve();canceled.abort();await assert.rejects(request,error=>error.name==='AbortError');
-    console.log('PASS: receipt quantities, row identity, confirmation cancellation, conflict, timeout retains draft, successful partial save, readonly receipt, user isolation');
+    console.log('PASS: receipt quantities, row identity, confirmation cancellation, unchanged confirmation, conflict, timeout retains draft, successful partial save, readonly receipt, user isolation');
 })().catch(error=>{console.error(error);process.exitCode=1;});
