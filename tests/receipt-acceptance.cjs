@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 (async()=>{
  const user={id:'employee'},drafts=new Map(),db=new Map(),elements=new Map();
  const element=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',disabled:false,hidden:false,classList:{toggle(){}},replaceChildren(){}});return elements.get(id);};
- let server={receipt_schema:1,acceptance_schema:1,revision:'v1',readonly:false,document:{id:'receipt',number:'001',accepted:false},lines:[
+ let server={receipt_schema:1,acceptance_schema:1,revision:'v1',readonly:false,document:{id:'receipt',number:'001',accepted:false,acceptance_status:false},lines:[
   {line:1,product_id:'p1',name:'Кабель',expected:5,quantity:5,barcodes:[]},
   {line:2,product_id:'p2',name:'Лампа',expected:3,quantity:3,barcodes:[]}]};
  let posts=0,revision=1,payload,confirm=true,mode='ok';
@@ -11,8 +11,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
   localDB:{load:async key=>structuredClone(db.get(key)),save:async(key,value)=>db.set(key,structuredClone(value)),remove:async key=>db.delete(key),keys:async prefix=>[...db.keys()].filter(key=>key.startsWith(prefix))},showConfirmDialog:async()=>confirm,
   fetchWithTimeout:async(_,options)=>{posts++;payload=JSON.parse(options.body);if(mode==='conflict')return {ok:false,status:409,json:async()=>({error:'Інший співробітник змінив накладну'})};
    assert.equal(payload.revision,server.revision);if(payload.complete){assert.equal(payload.lines.length,server.lines.length);assert.equal(new Set(payload.lines.map(row=>row.line)).size,server.lines.length);}
-   const result={...server,ok:true,revision:'v'+(++revision),document:{...server.document,accepted:mode==='missing-flag' ? false : payload.complete},lines:server.lines.map(row=>{const sent=payload.lines.find(line=>line.line===row.line);return sent ? {...row,quantity:sent.quantity} : row;})};
-   if(mode!=='missing-flag')server=result;return {ok:true,status:200,json:async()=>structuredClone(result)};
+   const result={...server,ok:true,revision:'v'+(++revision),document:{...server.document,accepted:mode==='missing-flag' ? false : payload.complete,acceptance_status:mode==='missing-status' ? false : payload.complete},lines:server.lines.map(row=>{const sent=payload.lines.find(line=>line.line===row.line);return sent ? {...row,quantity:sent.quantity} : row;})};
+   if(!['missing-flag','missing-status'].includes(mode))server=result;return {ok:true,status:200,json:async()=>structuredClone(result)};
   }});
  for(const file of ['javascript/core/utils.js','javascript/features/receipt-cache.js','javascript/features/receipts.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
  ctx.renderReceiptDocument=()=>ctx.updateReceiptSummary();
@@ -30,6 +30,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  drafts.set('receiptDraft:employee:receipt',JSON.stringify({revision:server.revision,status:'saved',values:{1:'0',2:'3'}}));ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').disabled,false);
  mode='missing-flag';await ctx.submitReceipt();assert.equal(element('receiptSave').disabled,false,'missing server flag must not be treated as completed');assert.match(element('receiptMessage').textContent,/не підтвердила стан/);
  mode='ok';await ctx.submitReceipt();assert.equal(server.document.accepted,true);assert.equal(element('receiptSave').disabled,true);
+ // a flag set by a previous version can receive the gray status without changing quantities
+ drafts.clear();server={...server,revision:'flag-without-status',document:{...server.document,accepted:true,acceptance_status:false}};
+ ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').disabled,false);assert.equal(ctx.receiptReceived(server.lines[1]),3);
+ mode='missing-status';await ctx.submitReceipt();assert.equal(element('receiptSave').disabled,false);assert.match(element('receiptMessage').textContent,/не підтвердила статус/);
+ mode='ok';await ctx.submitReceipt();assert.equal(server.document.acceptance_status,true);assert.equal(element('receiptSave').disabled,true);
  const params={from:'20261201',to:'20261231',q:'',accepted:'0'};await ctx.saveReceiptListCache(user,params,[{...server.document,accepted:false}],null);await ctx.updateReceiptListCache(user,server.document);assert.equal((await ctx.loadReceiptListCache(user,params)).items.length,0,'accepted receipt leaves the pending cache');assert.equal(await ctx.loadReceiptListCache(user,{...params,accepted:'1'}),null,'filter caches are isolated');
  await ctx.saveReceiptCache(server,user,true);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'1'})).length,0,'missing dates cannot bypass a date filter');
  console.log('PASS: partial save remains unaccepted, all-row completion, explicit zero, cancellation, repeated call, new-device accepted counts, conflict retention, completion of older saves, missing flag rejection, filtered caches');

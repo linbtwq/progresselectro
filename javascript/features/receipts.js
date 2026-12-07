@@ -6,7 +6,7 @@ function receiptReceived(row) {return receiptQuantity(Object.hasOwn(receiptState
 function receiptReviewed(row) {return Object.hasOwn(receiptState.values,row.line);}
 function receiptAcceptanceSupported(data=receiptState.data) {return data?.acceptance_schema===1 && typeof data.document?.accepted==='boolean';}
 function receiptFullyReviewed() {return !!receiptState.data?.lines.length && receiptState.data.lines.every(row=>receiptReviewed(row) && receiptReceived(row)!==null);}
-function receiptNeedsCompletion() {return receiptAcceptanceSupported() && !receiptState.data.document.accepted && receiptFullyReviewed();}
+function receiptNeedsCompletion() {return receiptAcceptanceSupported() && (!receiptState.data.document.accepted || receiptState.data.document.acceptance_status===false) && receiptFullyReviewed();}
 function updateReceiptListDocument(documentData) {
     const accepted=document.getElementById('receiptAcceptance').value;
     receiptState.list=receiptState.list.map(item=>item.id===documentData.id ? {...item,...documentData} : item).filter(item=>!accepted || item.accepted===(accepted==='1'));
@@ -202,7 +202,7 @@ async function openReceipt(id, discard = false, {refresh = false} = {}) {
         if(receiptState.data?.document.id===id && receiptState.data.revision===data.revision && !discard) {
             // при том же документе не перерисовываем ввод под пальцами
             const readonlyChanged=receiptState.data.readonly!==data.readonly;
-            const acceptanceChanged=receiptAcceptanceSupported(receiptState.data)!==receiptAcceptanceSupported(data) || receiptState.data.document.accepted!==data.document.accepted;
+            const acceptanceChanged=receiptAcceptanceSupported(receiptState.data)!==receiptAcceptanceSupported(data) || receiptState.data.document.accepted!==data.document.accepted || receiptState.data.document.acceptance_status!==data.document.acceptance_status;
             if(acceptanceChanged)restoreReceiptDraft(data,user);else Object.assign(receiptState.data,data);
             receiptState.conflict=false;
             if(readonlyChanged || acceptanceChanged){if(typeof stopReceiptScanning==='function')stopReceiptScanning();renderReceiptDocument();}
@@ -291,7 +291,7 @@ function updateReceiptSummary() {
     document.getElementById('receiptProgress').textContent='Перевірено '+reviewed+' із '+count+(saved ? ' · збережено в 1С: '+saved : '')+(pending ? ' · до відправлення: '+pending : '')+(invalid ? ' · перевірте введені числа' : differences ? ' · розбіжностей: '+differences : reviewed ? ' · без розбіжностей' : '');
     const progress=document.getElementById('receiptCheckProgress');progress.max=count||1;progress.value=reviewed;
     const complete=receiptNeedsCompletion();
-    document.getElementById('receiptAcceptanceState').textContent=data.document.accepted===true ? pending ? 'У 1С прийнято · є незбережені зміни' : '✓ Приймання завершено' : '';
+    document.getElementById('receiptAcceptanceState').textContent=data.document.accepted===true ? pending ? 'У 1С прийнято · є незбережені зміни' : data.document.acceptance_status===false ? 'Прийнято · підтвердьте статус приймання' : '✓ Приймання завершено' : '';
     document.getElementById('receiptSave').textContent=receiptState.saving ? 'Зберігаємо…' : complete ? 'Завершити приймання' : !pending && saved ? 'Збережено в 1С' : saved ? 'Відправити зміни в 1С' : 'Відправити в 1С';
     document.getElementById('receiptSave').disabled=data.readonly || invalid || (!pending && !complete) || !count || receiptState.saving || receiptState.review || receiptState.conflict;
 }
@@ -334,6 +334,7 @@ async function submitReceipt() {
         if (currentUser !== user || receiptState.data !== data) return;
         if (result.ok !== true || !validReceipt(result) || result.document.id!==data.document.id) throw new Error('1С не підтвердила збереження. Введені кількості залишились на пристрої.');
         if(acceptance && (!receiptAcceptanceSupported(result) || result.document.accepted!==complete))throw new Error('1С не підтвердила стан приймання. Введені кількості залишились на пристрої; оновіть накладну.');
+        if(complete && Object.hasOwn(data.document,'acceptance_status') && result.document.acceptance_status!==true)throw new Error('1С не підтвердила статус «Прийнято». Оновіть накладну перед повторною перевіркою.');
         if(lines.some(row=>!result.lines.some(saved=>saved.line===row.line && saved.product_id===row.product_id && saved.quantity===row.quantity)))throw new Error('Відповідь 1С містить інші кількості. Введені значення залишились на пристрої; перевірте накладну.');
         receiptState.data=result;receiptState.savedValues={...receiptState.savedValues,...Object.fromEntries(lines.map(row=>[row.line,String(row.quantity)]))};
         updateReceiptListDocument(result.document);
