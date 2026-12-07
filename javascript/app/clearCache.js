@@ -48,7 +48,7 @@ function initClearCacheButton() {
         const ok = await showConfirmDialog({
             title: 'Очистити кеш?',
             message: 'Сторінка перезавантажиться. Авторизація залишиться.',
-            details: ['Буде очищено збережені дані', 'Кеш файлів'],
+            details: ['Буде очищено каталог і кеш файлів', 'Накладні та введені кількості залишаться на пристрої'],
             okText: 'Очистити',
             cancelText: 'Скасувати',
             danger: true

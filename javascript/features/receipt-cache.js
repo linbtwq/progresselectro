@@ -1,0 +1,59 @@
+// накладная хранится две недели; незавершённая приёмка остаётся до отправления
+const RECEIPT_KEEP_MS=14*86400000;
+const receiptCacheQueues=new Map();
+function receiptHasPendingDraft(id,user) {
+    const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null);
+    return draft && draft.status!=='saved' && Object.keys(draft.values||{}).length>0;
+}
+function receiptCacheTask(user,task) {
+    const previous=receiptCacheQueues.get(user.id)||Promise.resolve();
+    const next=previous.catch(()=>{}).then(task);receiptCacheQueues.set(user.id,next);
+    next.finally(()=>{if(receiptCacheQueues.get(user.id)===next)receiptCacheQueues.delete(user.id);}).catch(()=>{});
+    return next;
+}
+async function saveReceiptCache(data,user,downloaded=false) {
+    return receiptCacheTask(user,async()=>{
+        const key='receipts:index:'+user.id,index=await localDB.load(key)||{};
+        const id=data.document.id,previous=index[id];
+        await localDB.save('receipt:v1:'+user.id+':'+id,data);
+        index[id]={downloadedAt:downloaded ? Date.now() : previous?.downloadedAt||Date.now(),document:data.document};
+        await localDB.save(key,index);
+    });
+}
+async function pruneReceiptCache(user,now=Date.now()) {
+    return receiptCacheTask(user,async()=>{
+        const key='receipts:index:'+user.id,index=await localDB.load(key)||{};
+        if(!Object.keys(index).length) {
+            for(const legacyKey of await localDB.keys('receipt:v1:'+user.id+':')) {
+                const data=await localDB.load(legacyKey);
+                if(data?.document?.id)index[data.document.id]={downloadedAt:now,document:data.document};
+            }
+        }
+        for(const [id,entry] of Object.entries(index)) {
+            if(now-entry.downloadedAt<RECEIPT_KEEP_MS || receiptHasPendingDraft(id,user))continue;
+            await localDB.remove('receipt:v1:'+user.id+':'+id);
+            const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null);
+            if(draft?.status==='saved')localStorage.removeItem('receiptDraft:'+user.id+':'+id);
+            delete index[id];
+        }
+        await localDB.save(key,index);await localDB.remove('receipts:list:'+user.id);return index;
+    });
+}
+async function loadReceiptCache(id,user) {
+    const index=await pruneReceiptCache(user);
+    const data=await localDB.load('receipt:v1:'+user.id+':'+id);
+    // старые сохранения получают срок при первом открытии после обновления
+    if(data && !index[id])await saveReceiptCache(data,user,true);
+    return data;
+}
+async function receiptCachedList(user,params) {
+    const index=await pruneReceiptCache(user),from=params.from,to=params.to,q=params.q.toLowerCase();
+    return Object.values(index).map(entry=>entry.document).filter(doc=>{
+        const date=invoiceDateParts(doc.date);
+        const day=date ? String(date.year)+String(date.month).padStart(2,'0')+String(date.day).padStart(2,'0') : '';
+        return day>=from && day<=to && [doc.number,doc.supplier,doc.supplier_number].join(' ').toLowerCase().includes(q);
+    }).sort((a,b)=>{
+        const date=doc=>{const d=invoiceDateParts(doc.date);return d ? Date.UTC(d.year,d.month-1,d.day,d.hour,d.minute) : 0;};
+        return date(b)-date(a)||b.number.localeCompare(a.number);
+    });
+}

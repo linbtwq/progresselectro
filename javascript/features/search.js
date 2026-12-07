@@ -288,7 +288,7 @@ async function searchGoodsByBarcode(barcode) {
     const byCode = goodsByCode.get(clean);
     const local = matches?.length ? matches : byCode ? [byCode] : [];
     if (local.length) {
-        renderGoodsResults(local, '', false);
+        renderGoodsResults(local, clean, false);
         return _goodsResults;
     }
 
@@ -309,7 +309,7 @@ async function searchGoodsByBarcode(barcode) {
             showToast(`Не знайдено: ${clean}`, true);
             return;
         }
-        renderGoodsResults(items, '', true);
+        renderGoodsResults(items, clean, true);
         showToast(`Знайдено: ${items[0].name || 'товар'}`, false);
         return _goodsResults;
     } catch (err) {

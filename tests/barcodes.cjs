@@ -7,9 +7,9 @@ const vm = require('node:vm');
         addEventListener(name, handler) { this.handlers[name] = handler; },
         append(...children) { this.children.push(...children); },
         replaceChildren() { this.children = []; }, focus() {}});
-    const list=node(), input=node(), save=node(), cancel=node(), status=node(), form=node(), section=node();
+    const list=node(), input=node(), save=node(), cancel=node(), status=node(), form=node(), section=node(),add=node();form.hidden=true;
     form.querySelector = selector => ({input, 'button[type="submit"]':save, '[data-barcode-cancel]':cancel})[selector];
-    section.querySelector = selector => ({'.goods-barcode-list':list, form, '[role="status"]':status})[selector];
+    section.querySelector = selector => ({'.goods-barcode-list':list, form, '[role="status"]':status,'[data-barcode-add]':add})[selector];
     const dialog={open:true, querySelector:()=>section};
     const user={id:'employee'};
     const product={code:'1025',barcodes:['123'],barcode:'123'};
@@ -33,6 +33,7 @@ const vm = require('node:vm');
     ctx.initGoodsBarcodes(dialog, product, user,{addContext:{receipt_id:'receipt',receipt_line:1,revision:'version'},onChange:(records,change)=>changes.push({records,change})});
     await new Promise(setImmediate);
     assert.equal(save.disabled,false);
+    assert.equal(form.hidden,true);add.handlers.click();assert.equal(form.hidden,false,'add form opens only on request');
     input.value='00123456';
     await form.handlers.submit({preventDefault(){}});
     assert.equal(JSON.parse(requests.at(-1).options.body).barcode,'00123456');

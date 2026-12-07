@@ -163,6 +163,7 @@
 .receipt-product-info dt { color:var(--text-muted); }
 .receipt-product-info dd { text-align:right; }
 .goods-barcodes form { display: grid; gap: 8px; margin-top: 12px; }
+.goods-barcodes [data-barcode-add] { width:100%; margin-top:12px; }
 .goods-barcodes input { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font-size: 16px; }
 .goods-barcodes [role="status"] { margin-top: 8px; font-size: .85rem; color: var(--text-muted); }
 

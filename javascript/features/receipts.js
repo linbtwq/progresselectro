@@ -2,6 +2,8 @@
 let receiptState = {list:[],cursor:null,loaded:false,data:null,values:{},shown:50,saving:false,review:false,conflict:false};
 let receiptListSeq = 0, receiptDocSeq = 0;
 let receiptListAbort = null, receiptDocAbort = null;
+function receiptReceived(row) {return receiptQuantity(Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : receiptState.data?.readonly ? row.quantity : 0);}
+function receiptReviewed(row) {return Object.hasOwn(receiptState.values,row.line);}
 
 function receiptDraftKey(id, user = currentUser) { return user ? 'receiptDraft:' + user.id + ':' + id : null; }
 function receiptDateInput(date) { return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-'); }
@@ -16,13 +18,6 @@ function validReceipt(data) {
         typeof data.readonly === 'boolean' && Array.isArray(data.lines) && data.lines.length <= 2000 && new Set(data.lines.map(row=>row.line)).size === data.lines.length &&
         data.lines.every(row=>Number.isInteger(row.line) && row.line > 0 && typeof row.product_id === 'string' && typeof row.name === 'string' &&
             Number.isFinite(row.quantity) && Number.isFinite(row.expected) && Array.isArray(row.barcodes));
-}
-function receiptChanges(data, values) {
-    return data.lines.filter(row=>Object.hasOwn(values,row.line)).map(row=>{
-        const quantity=receiptQuantity(values[row.line]);
-        if (quantity === null) throw new Error('Перевірте кількості: дозволені числа від нуля, до трьох знаків після коми.');
-        return {...row,quantity};
-    }).filter(row=>row.quantity !== data.lines.find(original=>original.line === row.line).quantity);
 }
 function receiptMessage(text, error = false) {
     const output=document.getElementById('receiptMessage'); output.textContent=text; output.classList.toggle('receipt-error',error);
@@ -103,16 +98,14 @@ async function loadReceiptList(more = false) {
     const signature=JSON.stringify({...params,before_date:undefined,before_number:undefined});
     if(more && receiptState.signature !== signature)more=false;
     if (more && receiptState.cursor) Object.assign(params,receiptState.cursor);
-    const key='receipts:list:'+user.id;
     const button=document.getElementById('receiptListMore'); button.disabled=true;
     receiptMessage('Завантажуємо прихідні…');
     try {
         if (!navigator.onLine) {
-            const saved=await localDB.load(key);
+            const items=await receiptCachedList(user,params);
             if (user !== currentUser || seq !== receiptListSeq) return;
-            if (!saved || saved.signature !== signature) throw new Error('Потрібен зв’язок із 1С для цього списку.');
-            receiptState.list=saved.items; receiptState.cursor=null; receiptState.loaded=true; renderReceiptList();
-            receiptMessage('Збережений список · без зв’язку з 1С'); return;
+            receiptState.list=items; receiptState.cursor=null; receiptState.loaded=true; renderReceiptList();
+            receiptMessage(items.length ? 'Збережені накладні · доступні без інтернету' : 'За цей період немає завантажених накладних.'); return;
         }
         const data=await receiptResponse(await receiptRequest(params,user,{signal:receiptListAbort.signal}));
         if (user !== currentUser || seq !== receiptListSeq) return;
@@ -121,34 +114,49 @@ async function loadReceiptList(more = false) {
         receiptState.list=[...new Map([...previous,...data.items].map(item=>[item.id,item])).values()];
         receiptState.cursor=data.has_more ? {before_date:data.next_date,before_number:data.next_number} : null;
         receiptState.loaded=true; receiptState.signature=signature; renderReceiptList(); receiptMessage('');
-        localDB.save(key,{signature,items:receiptState.list}).catch(()=>{});
-    } catch (error) { if (user === currentUser && seq === receiptListSeq && error.name !== 'AbortError') receiptMessage(error.message || 'Немає зв’язку з 1С',true); }
+    } catch (error) {
+        if(user!==currentUser || seq!==receiptListSeq || error.name==='AbortError')return;
+        if(error.status && error.status<500){receiptMessage(error.message,true);return;}
+        const items=await receiptCachedList(user,params).catch(()=>[]);
+        if(user!==currentUser || seq!==receiptListSeq)return;
+        if(items.length){receiptState.list=items;receiptState.cursor=null;receiptState.loaded=true;renderReceiptList();receiptMessage('Немає зв’язку з 1С · показані збережені накладні',true);}
+        else receiptMessage(error.message || 'Немає зв’язку з 1С',true);
+    }
     finally { if (user === currentUser && seq === receiptListSeq) button.disabled=false; }
 }
 async function openReceipt(id, discard = false) {
     if (!currentUser || receiptState.saving || receiptState.review) return;
     const user=currentUser, seq=++receiptDocSeq;
+    const viewport=document.querySelector('#receiptsPage .workspace-scroll');
+    const sameDocument=receiptState.data?.document.id===id,previousScroll=viewport?.scrollTop||0;
+    if(!receiptState.data)receiptState.listScroll=previousScroll;
     receiptDocAbort?.abort(); receiptDocAbort=new AbortController();
     receiptMessage('Завантажуємо накладну…');
     try {
-        const key='receipt:v1:'+user.id+':'+id;
-        const data=navigator.onLine ? await receiptResponse(await receiptRequest({receipt:id},user,{signal:receiptDocAbort.signal})) : await localDB.load(key);
+        let data,cached=false;
+        if(navigator.onLine) {
+            try{data=await receiptResponse(await receiptRequest({receipt:id},user,{signal:receiptDocAbort.signal}));}
+            catch(error){if(error.name==='AbortError' || (error.status && error.status<500))throw error;data=await loadReceiptCache(id,user);if(!data)throw error;cached=true;}
+        } else {data=await loadReceiptCache(id,user);cached=true;}
         if (user !== currentUser || seq !== receiptDocSeq) return;
         if (!validReceipt(data)) throw new Error('Накладна недоступна. Перевірте зв’язок і версію HTTP-модуля 1С.');
         const draftKey=receiptDraftKey(id,user), draft=readJsonSafe(draftKey,null);
-        if (!discard && draft && draft.revision !== data.revision) {
+        const changedAfterSave=!discard && draft?.status==='saved' && draft.revision!==data.revision;
+        if (!discard && draft && draft.status!=='saved' && draft.revision !== data.revision) {
             const confirmed=await showConfirmDialog({title:'Накладна змінилася в 1С',message:'Завантажити актуальну версію? Незбережені кількості цієї накладної на пристрої буде скинуто.',okText:'Завантажити',cancelText:'Залишити'});
             if (!confirmed || user !== currentUser || seq !== receiptDocSeq) return;
             localStorage.removeItem(draftKey);
         }
         if (discard) localStorage.removeItem(draftKey);
         receiptState.data=data; receiptState.values=!discard && draft?.revision === data.revision ? {...draft.values} : {};
+        receiptState.draftStatus=!discard && draft?.revision===data.revision ? draft.status||'pending' : 'pending';
         receiptState.shown=50; receiptState.conflict=false;
         document.getElementById('receiptLineSearch').value='';
         document.getElementById('receiptListSection').hidden=true; document.getElementById('receiptDocument').hidden=false;
         document.getElementById('receiptsTitle').hidden=true;
-        renderReceiptDocument(); receiptMessage(navigator.onLine ? '' : 'Збережена накладна. Кількості можна звіряти; відправлення — після відновлення зв’язку.');
-        if (navigator.onLine) localDB.save(key,data).catch(()=>{});
+        renderReceiptDocument(); receiptMessage(changedAfterSave ? 'Накладна змінилася в 1С після відправлення. Кількості потрібно звірити повторно.' : cached ? 'Збережена накладна. Відправлення — після відновлення зв’язку.' : '');
+        if(viewport)viewport.scrollTop=sameDocument ? previousScroll : 0;
+        if(!cached)await saveReceiptCache(data,user,true).catch(()=>{if(user===currentUser)receiptMessage('Накладна відкрита, але її не вдалося зберегти для роботи без інтернету.',true);});
     } catch (error) { if (user === currentUser && seq === receiptDocSeq && error.name !== 'AbortError') receiptMessage(error.message || 'Не вдалося відкрити накладну',true); }
 }
 function renderReceiptDocument() {
@@ -168,10 +176,10 @@ function renderReceiptLines() {
     const query=document.getElementById('receiptLineSearch').value.trim().toLowerCase();
     const matches=data.lines.filter(row=>[row.name,row.code,row.variant,...row.barcodes].join(' ').toLowerCase().includes(query));
     document.getElementById('receiptLines').innerHTML=matches.slice(0,receiptState.shown).map(row=>{
-        const value=Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : String(row.quantity);
+        const value=Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : String(data.readonly ? row.quantity : 0);
         return `<article class="incoming-line" data-receipt-line="${row.line}"><button type="button" class="receipt-product-open" data-receipt-product="${row.line}" aria-haspopup="dialog"><strong>${escapeHtml(row.name)}</strong><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><small>${escapeHtml([row.code,row.variant,row.unit].filter(Boolean).join(' · '))}</small>
             <div class="receipt-quantities"><span>По накладній<br><b>${fmt(row.expected)} ${escapeHtml(row.unit || '')}</b></span><label>Отримали, ${escapeHtml(row.unit || 'од.')}<input type="text" inputmode="decimal" autocomplete="off" maxlength="16" data-receipt-quantity="${row.line}" aria-label="Фактична кількість: ${escapeHtml(row.name)}" value="${escapeHtml(value)}" ${data.readonly ? 'disabled' : ''}></label></div>
-            <small data-receipt-difference="${row.line}" role="status"></small></article>`;
+            <small data-receipt-difference="${row.line}" role="status"></small>${!data.readonly && !receiptReviewed(row) ? `<button type="button" class="receipt-zero" data-receipt-zero="${row.line}">Підтвердити отримання 0 ${escapeHtml(row.unit||'')}</button>` : ''}</article>`;
     }).join('') || '<p class="workspace-note">Товарів не знайдено</p>';
     document.getElementById('receiptLinesMore').hidden=matches.length <= receiptState.shown;
     updateReceiptSummary();
@@ -187,7 +195,7 @@ function syncReceiptProductBarcodes(data,user,row,records,change) {
         if(change.scanCode)mappings=[...mappings.filter(record=>record.barcode!==change.scanCode.barcode),change.scanCode];
         line.scan_codes=mappings;line.barcodes=[...codes];
     }
-    localDB.save('receipt:v1:'+user.id+':'+data.document.id,data).catch(()=>{});
+    saveReceiptCache(data,user).catch(()=>{});
 }
 function openReceiptProduct(line,trigger) {
     const data=receiptState.data,user=currentUser;
@@ -195,7 +203,7 @@ function openReceiptProduct(line,trigger) {
     const row=data.lines.find(row=>row.line===line);if(!row)return;
     const cached=goodsData.find(item=>item.code===row.code);
     const item={...cached,name:row.name,code:row.code,barcodes:row.barcodes,barcode:row.barcodes[0]||''};
-    const receipt={...row,received:receiptQuantity(receiptState.values[row.line] ?? row.quantity)};
+    const receipt={...row,received:receiptReceived(row)};
     openGoodsDetails(item,trigger,false,{receipt,receiptId:data.document.id,barcodes:{
         addContext:data.readonly ? undefined : {receipt_id:data.document.id,receipt_line:row.line,revision:data.revision},
         onChange:(records,change)=>syncReceiptProductBarcodes(data,user,row,records,change)
@@ -204,30 +212,36 @@ function openReceiptProduct(line,trigger) {
 function updateReceiptSummary() {
     const data=receiptState.data;
     if (!data) return;
-    let changed=0,differences=0,invalid=false;
+    let reviewed=0,differences=0,invalid=false;
     const labels=new Map(Array.from(document.querySelectorAll('[data-receipt-difference]'),label=>[Number(label.dataset.receiptDifference),label]));
     for (const row of data.lines) {
-        const quantity=receiptQuantity(Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : row.quantity);
+        const quantity=receiptReceived(row),checked=receiptReviewed(row)||data.readonly;
         if (quantity === null) invalid=true;
-        else if (quantity !== row.quantity) changed++;
-        if(quantity !== null && quantity !== row.expected)differences++;
+        if(checked)reviewed++;
+        if(checked && quantity !== null && quantity !== row.expected)differences++;
         const label=labels.get(row.line);
         if (label) {
             const difference=quantity === null ? null : Number((quantity-row.expected).toFixed(3));
-            label.textContent=quantity === null ? 'Введіть число від нуля, до трьох знаків після коми' : difference ? (difference > 0 ? 'Зайвих: ' : 'Не вистачає: ')+fmt(Math.abs(difference))+' '+(row.unit || '') : '';
-            label.classList.toggle('receipt-error',quantity === null || difference !== 0);
+            label.textContent=!checked ? '○ Ще не перевірено' : quantity === null ? 'Введіть число від нуля, до трьох знаків після коми' : difference ? (difference > 0 ? 'Зайвих: ' : 'Не вистачає: ')+fmt(Math.abs(difference))+' '+(row.unit || '') : '✓ Кількість збігається';
+            label.classList.toggle('receipt-error',checked && (quantity === null || difference !== 0));
+            const article=label.closest('[data-receipt-line]');
+            article?.classList.toggle('receipt-checked',checked && quantity!==null && difference===0);
+            article?.classList.toggle('receipt-mismatch',checked && (quantity===null || difference!==0));
+            article?.querySelector('[data-receipt-zero]')?.toggleAttribute('hidden',checked);
         }
     }
-    const count=data.lines.length, last=count%10, suffix=count%100>=11 && count%100<=14 ? 'позицій' : last===1 ? 'позиція' : last>=2 && last<=4 ? 'позиції' : 'позицій';
-    document.getElementById('receiptProgress').textContent=count+' '+suffix+(invalid ? ' · перевірте кількості' : differences ? ' · розбіжностей: '+differences : ' · кількості збігаються');
-    document.getElementById('receiptSave').textContent=changed ? 'Зберегти в 1С' : 'Підтвердити кількості';
-    document.getElementById('receiptSave').disabled=data.readonly || invalid || !count || receiptState.saving || receiptState.review || receiptState.conflict;
+    const count=data.lines.length;
+    document.getElementById('receiptProgress').textContent='Перевірено '+reviewed+' із '+count+(invalid ? ' · перевірте введені числа' : differences ? ' · розбіжностей: '+differences : reviewed ? ' · без розбіжностей' : '');
+    const progress=document.getElementById('receiptCheckProgress');progress.max=count||1;progress.value=reviewed;
+    document.getElementById('receiptSave').textContent='Відправити в 1С';
+    document.getElementById('receiptSave').disabled=data.readonly || invalid || !reviewed || !count || receiptState.saving || receiptState.review || receiptState.conflict;
 }
-function saveReceiptDraft() {
+function saveReceiptDraft(status='pending') {
     if (!currentUser || !receiptState.data) return;
     const key=receiptDraftKey(receiptState.data.document.id);
     if (!Object.keys(receiptState.values).length) localStorage.removeItem(key);
-    else localStorage.setItem(key,JSON.stringify({revision:receiptState.data.revision,values:receiptState.values}));
+    else localStorage.setItem(key,JSON.stringify({revision:receiptState.data.revision,values:receiptState.values,status,updatedAt:Date.now()}));
+    receiptState.draftStatus=status;
 }
 function setReceiptBusy(busy) {
     document.getElementById('receiptDocument').inert=busy;
@@ -237,28 +251,28 @@ async function submitReceipt() {
     if (!currentUser || !receiptState.data || receiptState.data.readonly || receiptState.saving || receiptState.review || receiptState.conflict) return;
     if (!navigator.onLine) return receiptMessage('Кількості збережені на пристрої. Для відправлення потрібен зв’язок із 1С.',true);
     const user=currentUser, data=receiptState.data;
-    let changes,lines;
+    let lines;
     try {
-        changes=receiptChanges(data,receiptState.values);
-        lines=changes.length ? changes : data.lines.map(row=>({...row,quantity:receiptQuantity(Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : row.quantity)}));
+        lines=data.lines.filter(receiptReviewed).map(row=>({...row,quantity:receiptReceived(row)}));
         if(lines.some(row=>row.quantity===null))throw new Error('Перевірте отримані кількості перед підтвердженням.');
-        saveReceiptDraft();
+        saveReceiptDraft(receiptState.draftStatus||'pending');
     } catch (error) { return receiptMessage(error.message,true); }
     if (!lines.length) return;
     receiptState.review=true; setReceiptBusy(true);
     try {
-        const confirmed=await showConfirmDialog({title:changes.length ? 'Зберегти фактичні кількості?' : 'Підтвердити отримані кількості?',message:changes.length ? 'Зміни буде записано в попередню прихідну накладну. Остаточне оприбуткування виконується окремо в 1С.' : '1С перевірить кількості в попередній накладній. Остаточне оприбуткування виконується окремо в 1С.',
-            details:lines.map(row=>row.name+': '+(changes.length ? fmt(data.lines.find(original=>original.line===row.line).quantity)+' → ' : '')+fmt(row.quantity)+' '+row.unit),okText:changes.length ? 'Зберегти в 1С' : 'Підтвердити',cancelText:'Редагувати'});
+        const remaining=data.lines.length-lines.length;
+        const confirmed=await showConfirmDialog({title:'Відправити кількості в 1С?',message:'Перевірено '+lines.length+' із '+data.lines.length+'. '+(remaining ? 'Неперевірені '+remaining+' позицій залишаться в 1С без змін. ' : '')+'Буде оновлено попередню накладну. Остаточний приход оформлюється окремо в 1С.',
+            details:lines.map(row=>row.name+': по накладній '+fmt(row.expected)+' · отримали '+fmt(row.quantity)+' '+row.unit),okText:remaining ? 'Відправити перевірені' : 'Відправити',cancelText:'Повернутися'});
         if (!confirmed || currentUser !== user || receiptState.data !== data) return;
-        receiptState.review=false; receiptState.saving=true; receiptMessage(changes.length ? 'Зберігаємо кількості в 1С…' : 'Підтверджуємо кількості в 1С…');
+        receiptState.review=false; receiptState.saving=true; receiptMessage('Відправляємо кількості в 1С…');
         const response=await receiptRequest({action:'receipt'},user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:data.document.id,revision:data.revision,lines:lines.map(({line,product_id,quantity})=>({line,product_id,quantity}))})});
         const result=await receiptResponse(response);
         if (currentUser !== user || receiptState.data !== data) return;
         if (result.ok !== true || !validReceipt(result)) throw new Error('1С не підтвердила збереження. Введені кількості залишились на пристрої.');
-        localStorage.removeItem(receiptDraftKey(data.document.id,user));
-        receiptState.data=result; receiptState.values={}; receiptState.loaded=false;
-        renderReceiptDocument(); receiptMessage(changes.length ? 'Фактичні кількості збережено в 1С' : 'Кількості підтверджено в 1С');
-        localDB.save('receipt:v1:'+user.id+':'+data.document.id,result).catch(()=>{});
+        if(lines.some(row=>!result.lines.some(saved=>saved.line===row.line && saved.product_id===row.product_id && saved.quantity===row.quantity)))throw new Error('Відповідь 1С містить інші кількості. Введені значення залишились на пристрої; перевірте накладну.');
+        receiptState.data=result;receiptState.values=Object.fromEntries(lines.map(row=>[row.line,String(row.quantity)]));receiptState.loaded=false;
+        let savedLocally=true;try{saveReceiptDraft('saved');await saveReceiptCache(result,user);}catch{savedLocally=false;}
+        renderReceiptDocument(); receiptMessage('Попередня накладна № '+result.document.number+': у 1С збережено '+lines.length+' позицій.'+(savedLocally ? '' : ' Не вдалося оновити локальне збереження.'),!savedLocally);
     } catch (error) {
         if (currentUser === user) { if (error.status === 409) receiptState.conflict=true; receiptMessage(error.message || 'Немає підтвердження з 1С. Кількості залишились на пристрої.',true); }
     } finally {
@@ -277,13 +291,15 @@ function initReceipts() {
         receiptState.data=null; ++receiptDocSeq; receiptDocAbort?.abort();
         document.getElementById('receiptsTitle').hidden=false;
         document.getElementById('receiptDocument').hidden=true;document.getElementById('receiptListSection').hidden=false;receiptMessage('');
+        const viewport=document.querySelector('#receiptsPage .workspace-scroll');if(viewport)viewport.scrollTop=receiptState.listScroll||0;
         if(!receiptState.loaded)loadReceiptList();
     });
     document.getElementById('receiptReload').addEventListener('click',async()=>{
         if(!receiptState.data || receiptState.saving || receiptState.review)return;
         const user=currentUser,id=receiptState.data.document.id;
-        if(Object.keys(receiptState.values).length && !await showConfirmDialog({title:'Оновити накладну?',message:'Незбережені кількості буде скинуто.',okText:'Оновити',cancelText:'Залишити'}))return;
-        if(currentUser===user)openReceipt(id,true);
+        const pending=Object.keys(receiptState.values).length && receiptState.draftStatus!=='saved';
+        if(pending && !await showConfirmDialog({title:'Оновити накладну?',message:'Незбережені кількості буде скинуто.',okText:'Оновити',cancelText:'Залишити'}))return;
+        if(currentUser===user)openReceipt(id,!!pending);
     });
     document.getElementById('receiptLineSearch').addEventListener('input',()=>{receiptState.shown=50;renderReceiptLines();});
     document.getElementById('receiptLinesMore').addEventListener('click',()=>{receiptState.shown+=50;renderReceiptLines();});
@@ -295,6 +311,13 @@ function initReceipts() {
         updateReceiptSummary();
     });
     document.getElementById('receiptLines').addEventListener('click',event=>{
+        const zero=event.target.closest('[data-receipt-zero]');
+        if(zero){
+            if(receiptState.saving || receiptState.review || receiptState.data?.readonly)return;
+            receiptState.values[zero.dataset.receiptZero]='0';
+            try{saveReceiptDraft();}catch{receiptMessage('Не вдалося зберегти кількість на пристрої.',true);}
+            renderReceiptLines();return;
+        }
         if(event.target.closest('input,label'))return;
         const row=event.target.closest('[data-receipt-line]');
         if(row)openReceiptProduct(Number(row.dataset.receiptLine),row.querySelector('[data-receipt-product]'));

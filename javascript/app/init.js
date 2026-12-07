@@ -48,6 +48,7 @@ async function startApp() {
     const user = currentUser;
     await initQueueStorage();
     if (!user || currentUser !== user) return;
+    pruneReceiptCache(user).catch(()=>{});
     scheduleStatusLoop();
     renderRecentSearches();
     updateMainOrderCount();

@@ -65,7 +65,6 @@
                 <span class="status-dot" aria-hidden="true"></span>
                 <span class="status-text">Перевірка</span>
             </button>
-            <div id="userBadge" class="user-badge"></div>
             <button id="settingsBtn" class="settings-btn" aria-expanded="false" aria-controls="settingsMenu" aria-haspopup="dialog" aria-label="Налаштування">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button></div>
@@ -75,7 +74,7 @@
     <div id="settingsMenu" class="modal-overlay settings-overlay">
         <section class="modal-box settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
             <header class="modal-header"><h3 id="settingsTitle">Налаштування</h3><button type="button" class="modal-close" id="settingsClose" aria-label="Закрити налаштування">✕</button></header>
-            <div class="modal-body"><p class="settings-section">Оформлення</p>
+            <div class="modal-body"><div class="settings-account"><div id="userBadge" class="user-badge"></div></div><p class="settings-section">Оформлення</p>
         <button id="themeToggle" class="menu-item">
             <span>Темна тема</span>
             <span class="menu-icon theme-switch" id="themeIcon" aria-hidden="true"></span>
@@ -181,7 +180,7 @@
                     <p id="receiptReadonly" class="receipt-error" hidden>На підставі вже створено приход. Кількості можна змінити тільки в 1С.</p>
                     <button type="button" id="receiptScan" class="action-btn receipt-scan-button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 7v10m3-10v10m4-10v10m3-10v10"/></svg>Сканувати приймання</button>
                     <div class="receipt-search"><input type="search" id="receiptLineSearch" placeholder="Знайти товар у накладній" aria-label="Знайти товар у накладній"></div>
-                    <p id="receiptProgress" class="workspace-note"></p><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
+                    <p id="receiptProgress" class="workspace-note"></p><progress id="receiptCheckProgress" class="receipt-check-progress" max="1" value="0" aria-label="Перевірені позиції"></progress><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
                     <div class="receipt-save"><button type="button" id="receiptSave" class="action-btn" disabled>Зберегти в 1С</button></div>
                 </div>
             </div>
@@ -260,6 +259,7 @@
     <script src="javascript/features/invoiceHistory.js"></script>
     <script src="javascript/features/shipmentDraft.js"></script>
     <script src="javascript/features/workspace.js"></script>
+    <script src="javascript/features/receipt-cache.js"></script>
     <script src="javascript/features/receipts.js"></script>
     <script src="javascript/features/receipt-scanner.js"></script>
     <script src="javascript/shipment.js"></script>

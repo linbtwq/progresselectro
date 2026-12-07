@@ -24,7 +24,7 @@ function offerUnmatchedBarcode(dialog, user) {
     const button=document.createElement('button'); button.type='button'; button.className='action-btn btn-secondary'; button.textContent='Підставити сканований код '+unmatchedScan.code;
     button.addEventListener('click',()=>{
         if (currentUser !== user || !unmatchedScan) return;
-        section.open=true; section.querySelector('input').value=unmatchedScan.code; unmatchedScan=null; button.remove(); section.querySelector('input').focus();
+        section.open=true; section.querySelector('[data-barcode-add]')?.click(); section.querySelector('input').value=unmatchedScan.code; unmatchedScan=null; button.remove(); section.querySelector('input').focus();
     });
     section.before(button);
 }

@@ -57,6 +57,7 @@ function goodsCardHtml(item, idx, query = '', ordered = 0) {
             <span class="goods-description">
                 <span class="goods-title">${name}</span>
                 ${code ? `<span class="goods-code">${code}</span>` : ''}
+                ${query ? `<span class="goods-match">${goodsMatchReason(item,query)}</span>` : ''}
                 ${goodsStockHtml(item)}
                 <span class="goods-stock draft-quantity"${ordered ? '' : ' hidden'}>${ordered ? 'У замовленні: ' + fmt(ordered) : ''}</span>
             </span>
@@ -64,6 +65,13 @@ function goodsCardHtml(item, idx, query = '', ordered = 0) {
             <svg class="goods-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
         </button>
     `;
+}
+
+function goodsMatchReason(item,query) {
+    const text=String(query).trim().toLowerCase();
+    if(String(item.code).toLowerCase().includes(text))return 'Знайдено за кодом';
+    if([item.barcode,...(item.barcodes||[])].some(code=>String(code||'').toLowerCase().includes(text)))return 'Знайдено за штрихкодом';
+    return 'Збіг у назві';
 }
 
 // создает место для фото и запрашивает файл при появлении карточки на экране
@@ -255,6 +263,8 @@ async function uploadGoodsPhoto(file, code, user) {
 // открывает сведения о товаре и проверяет доступность в 1с
 async function openGoodsDetails(item, trigger, batch = false, options = {}) {
     const user = currentUser;
+    const scrollHost=trigger?.closest?.('.results-container, .workspace-scroll');
+    const scrollPosition=scrollHost?.scrollTop;
     const receipt=options.receipt;
     const dialog = document.createElement('dialog');
     dialog.className = 'goods-details';
@@ -265,7 +275,7 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
         '<div class="goods-details-photo">' + goodsPhotoHtml(item.code) + '</div>' +
         (goodsPhotoHtml(item.code) ? '<button type="button" class="action-btn btn-secondary goods-photo-button">Завантажити фото</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' : '') +
         '<details class="goods-barcodes"'+(receipt ? ' open' : '')+'><summary>Штрихкоди</summary><ul class="goods-barcode-list"></ul>' +
-        '<form><label>Штрихкод<input type="text" maxlength="30" autocomplete="off" required></label>' +
+        '<button type="button" class="action-btn btn-secondary" data-barcode-add disabled>Додати штрихкод</button><form hidden><label>Штрихкод<input type="text" maxlength="30" autocomplete="off" required></label>' +
         '<button type="submit" class="action-btn btn-secondary" disabled>Додати штрихкод</button>' +
         '<button type="button" data-barcode-cancel hidden>Скасувати зміну</button></form><p role="status"></p></details>' +
         '</div>' + (batch ? '<footer class="goods-details-footer"><button type="button" class="action-btn btn-secondary" data-scan-next>Наступний штрихкод</button></footer>' : '');
@@ -298,7 +308,8 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
         if (dialog.contains(document.getElementById('quantityKeyboardOverlay'))) closeQuantityKeyboard(false);
         dialog.remove();
         if (scanNext && currentUser === user) openBarcodeScanner(true);
-        else if (trigger?.isConnected) trigger.focus();
+        else if (trigger?.isConnected) trigger.focus({preventScroll:true});
+        if(scrollHost?.isConnected)scrollHost.scrollTop=scrollPosition;
     }, {once: true});
     document.body.append(dialog);
     dialog.showModal();

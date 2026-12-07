@@ -19,6 +19,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
     const save = form.querySelector('button[type="submit"]');
     const cancel = form.querySelector('[data-barcode-cancel]');
     const status = section.querySelector('[role="status"]');
+    const add=section.querySelector('[data-barcode-add]');
     let selected = null;
     let records = (item.barcodes?.length ? item.barcodes : [item.barcode]).filter(Boolean).map(barcode => ({barcode}));
     const active = () => dialog.open && currentUser === user;
@@ -36,6 +37,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
             edit.addEventListener('click', () => {
                 if (save.disabled) return;
                 selected = record;
+                form.hidden=false;
                 input.value = record.barcode;
                 save.textContent = 'Зберегти зміну';
                 cancel.hidden = false;
@@ -56,8 +58,10 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
         input.value = '';
         save.textContent = 'Додати штрихкод';
         cancel.hidden = true;
+        form.hidden=true;
     };
     cancel.addEventListener('click', reset);
+    add?.addEventListener('click',()=>{if(save.disabled)return;reset();form.hidden=false;cancel.hidden=false;input.focus();});
     const read = async () => {
         save.disabled = true;
         status.textContent = 'Завантажуємо штрихкоди…';
@@ -69,6 +73,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
             if (!Array.isArray(data.barcodes)) throw new Error('format');
             records = data.barcodes;
             save.disabled = false;
+            if(add)add.disabled=false;
             render();
             options.onChange?.(records,{source:'read'});
             status.textContent = records.length ? '' : 'Штрихкодів поки немає';
@@ -88,6 +93,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
         save.disabled = true;
         input.disabled = true;
         cancel.disabled = true;
+        if(add)add.disabled=true;
         status.textContent = 'Зберігаємо в 1С…';
         try {
             const response = await fetchWithTimeout(apiBase + '/goods?action=barcode', {
@@ -117,6 +123,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
             if (active()) status.textContent = error.message === 'Failed to fetch' ? 'Немає зв’язку з 1С. Перевірте штрихкоди повторним відкриттям картки.' : error.message;
         } finally {
             if (active()) { save.disabled = false; input.disabled = false; cancel.disabled = false; }
+            if(active() && add)add.disabled=false;
         }
     });
     render();

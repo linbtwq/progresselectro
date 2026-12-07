@@ -93,6 +93,23 @@ const localDB = {
         })
     },
 
+    async remove(key) {
+        const db=await this.getDb();
+        return new Promise((resolve,reject)=>{
+            const tx=db.transaction(this.store,'readwrite');tx.objectStore(this.store).delete(key);
+            tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
+        });
+    },
+
+    async keys(prefix) {
+        const db=await this.getDb();
+        return new Promise((resolve,reject)=>{
+            const tx=db.transaction(this.store,'readonly');
+            const request=tx.objectStore(this.store).getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+            request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+        });
+    },
+
     // читает значение по ключу
     async load(key) {
         const db = await this.getDb()
@@ -122,7 +139,7 @@ async function clearLocalDb() {
 
             req.onsuccess = () => {
                 for (const key of req.result || []) {
-                    if (key !== QUEUE_DB_KEY && key !== FAILED_DB_KEY && !String(key).startsWith('own:catalogPhoto:')) {
+                    if (key !== QUEUE_DB_KEY && key !== FAILED_DB_KEY && !String(key).startsWith('own:catalogPhoto:') && !String(key).startsWith('receipt:v1:') && !String(key).startsWith('receipts:index:')) {
                         store.delete(key)
                     }
                 }
