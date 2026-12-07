@@ -72,6 +72,7 @@
 .receipt-save { padding:18px 0 8px; margin-top:12px; border-top:1px solid var(--border); }
 .receipt-save .action-btn { width:100%; }
 .receipt-card.receipt-card-accepted { background:var(--surface-2); }
+.receipt-empty { padding:36px 12px; text-align:center; }
 .receipt-accepted-label, .receipt-card small.receipt-accepted-label { color:var(--success); }
 .receipt-acceptance-filter { display:grid; gap:6px; margin:12px 0; color:var(--text-muted); font-size:.8rem; }
 .receipt-acceptance-filter select { width:100%; min-height:42px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; }

@@ -37,5 +37,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  mode='ok';await ctx.submitReceipt();assert.equal(server.document.acceptance_status,true);assert.equal(element('receiptSave').disabled,true);
  const params={from:'20261201',to:'20261231',q:'',accepted:'0'};await ctx.saveReceiptListCache(user,params,[{...server.document,accepted:false}],null);await ctx.updateReceiptListCache(user,server.document);assert.equal((await ctx.loadReceiptListCache(user,params)).items.length,0,'accepted receipt leaves the pending cache');assert.equal(await ctx.loadReceiptListCache(user,{...params,accepted:'1'}),null,'filter caches are isolated');
  await ctx.saveReceiptCache(server,user,true);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'1'})).length,0,'missing dates cannot bypass a date filter');
+ // a finalized stock receipt is closed independently of the acceptance flag
+ const closed={...server,readonly:true,document:{...server.document,date:'2026-12-07',accepted:false,has_receipt:true},lines:server.lines.map(row=>({...row,quantity:7}))};
+ ctx.restoreReceiptDraft(structuredClone(closed),user);vm.runInContext('receiptState.values={1:"99",2:"4"}',ctx);ctx.updateReceiptSummary();
+ assert.equal(ctx.receiptReceived(closed.lines[0]),7,'read-only quantity must come from 1C, never the local draft');assert.equal(ctx.receiptPending(closed.lines[0]),false);assert.equal(ctx.receiptNeedsCompletion(),false);
+ assert.equal(element('receiptSave').hidden,true);assert.equal(element('receiptCheckProgress').hidden,true);assert.doesNotMatch(element('receiptProgress').textContent,/до відправлення|Перевірено/);assert.match(element('receiptAcceptanceState').textContent,/Приход уже оформлено/);
+ const beforeClosed=posts;await ctx.submitReceipt();assert.equal(posts,beforeClosed,'closed documents never POST');
+ assert.equal(ctx.receiptMatchesAcceptance(closed.document,'0'),false);assert.equal(ctx.receiptMatchesAcceptance(closed.document,'1'),true);
+ await ctx.saveReceiptCache(closed,user,true);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'0'})).length,0);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'1'})).length,1);
+ ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').hidden,false,'opening an editable document restores controls');
  console.log('PASS: partial save remains unaccepted, all-row completion, explicit zero, cancellation, repeated call, new-device accepted counts, conflict retention, completion of older saves, missing flag rejection, filtered caches');
 })().catch(error=>{console.error(error);process.exitCode=1;});

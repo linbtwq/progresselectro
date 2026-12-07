@@ -49,7 +49,9 @@ async function loadReceiptCache(id,user) {
     if(data && !index[id])await saveReceiptCache(data,user,true);
     return data;
 }
-function receiptListCacheSignature(params) {return JSON.stringify([params.from,params.to,params.q,params.accepted||'']);}
+function receiptFinished(doc) {return doc.accepted===true || doc.has_receipt===true;}
+function receiptMatchesAcceptance(doc,filter) {return !filter || receiptFinished(doc)===(filter==='1');}
+function receiptListCacheSignature(params) {return JSON.stringify([params.from,params.to,params.q,params.accepted||'','receipt-state-v2']);}
 async function loadReceiptListCache(user,params) {
     const queries=await localDB.load('receipts:queries:'+user.id)||{};
     const saved=queries[receiptListCacheSignature(params)];
@@ -69,7 +71,7 @@ async function updateReceiptListCache(user,document) {
         if(!queries)return;
         for(const [signature,query] of Object.entries(queries)){
             const accepted=JSON.parse(signature)[3]||'';
-            query.items=query.items.map(item=>item.id===document.id ? {...item,...document} : item).filter(item=>!accepted || item.accepted===(accepted==='1'));
+            query.items=query.items.map(item=>item.id===document.id ? {...item,...document} : item).filter(item=>receiptMatchesAcceptance(item,accepted));
         }
         await localDB.save(key,queries);
     });
@@ -77,7 +79,7 @@ async function updateReceiptListCache(user,document) {
 async function receiptCachedList(user,params) {
     const index=await pruneReceiptCache(user),from=params.from,to=params.to,q=params.q.toLowerCase();
     return Object.values(index).map(entry=>entry.document).filter(doc=>{
-        if(params.accepted && doc.accepted!==(params.accepted==='1'))return false;
+        if(!receiptMatchesAcceptance(doc,params.accepted))return false;
         const date=invoiceDateParts(doc.date);
         const day=date ? String(date.year)+String(date.month).padStart(2,'0')+String(date.day).padStart(2,'0') : '';
         return day>=from && day<=to && [doc.number,doc.supplier,doc.supplier_number].join(' ').toLowerCase().includes(q);
