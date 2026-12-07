@@ -202,8 +202,7 @@
 .results-container .goods-card:not(:has(+ .goods-card)) { border-radius: 0 0 var(--r) var(--r); }
 .results-container .goods-card:not(.goods-card + .goods-card):not(:has(+ .goods-card)) { border-radius: var(--r); }
 .goods-card:focus-visible { outline-offset: -3px; z-index: 1; }
-.goods-card:active { background: var(--surface-2); }
-/* подсветка только при нажатии, чтобы карточка не оставалась серой */
+/* фон карточки не меняем: на телефонах залипают и hover, и active */
 .goods-description { display: grid; justify-items: start; min-width: 0; gap: 4px; }
 .goods-description .goods-stock { margin: 0; padding: 3px 6px; line-height: 1.25; }
 .goods-description .goods-code { color: var(--text-muted); }
