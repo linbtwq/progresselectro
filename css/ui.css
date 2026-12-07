@@ -71,6 +71,10 @@
 .receipt-error, .incoming-line .receipt-error { color:var(--danger); }
 .receipt-save { padding:18px 0 8px; margin-top:12px; border-top:1px solid var(--border); }
 .receipt-save .action-btn { width:100%; }
+.receipt-card.receipt-card-accepted { background:var(--surface-2); }
+.receipt-accepted-label, .receipt-card small.receipt-accepted-label { color:var(--success); }
+.receipt-acceptance-filter { display:grid; gap:6px; margin:12px 0; color:var(--text-muted); font-size:.8rem; }
+.receipt-acceptance-filter select { width:100%; min-height:42px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; }
 .goods-match { display:block; margin-top:3px; color:var(--text-muted); font-size:.68rem; }
 .receipt-check-progress { display:block; width:100%; height:7px; margin-bottom:14px; accent-color:var(--primary); }
 .incoming-line.receipt-checked { border-left:3px solid var(--success); }

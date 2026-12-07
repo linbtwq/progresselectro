@@ -172,12 +172,14 @@
                 <p id="receiptMessage" class="workspace-note" role="status"></p>
                 <div id="receiptListSection">
                     <div class="workspace-actions"><button type="button" id="receiptListRefresh">Оновити список</button></div>
+                    <label class="receipt-acceptance-filter">Приймання<select id="receiptAcceptance"><option value="">Усі накладні</option><option value="0">Очікують приймання</option><option value="1">Прийняті</option></select></label>
                     <form id="receiptFilter" class="history-filters"><label>Знайти накладну<input type="search" id="receiptQuery" maxlength="80" placeholder="Номер або постачальник"></label><details class="receipt-period"><summary>Період</summary><div><label>Від<input type="date" id="receiptFrom" required></label><label>До<input type="date" id="receiptTo" required></label></div></details><button type="submit">Знайти</button></form>
                     <div id="receiptList"></div><button type="button" id="receiptListMore" class="action-btn btn-secondary" hidden>Показати ще</button>
                 </div>
                 <div id="receiptDocument" hidden>
                     <div class="workspace-actions"><button type="button" id="receiptBack">← До списку</button><button type="button" id="receiptReload">Оновити</button></div>
                     <h2 id="receiptNumber"></h2><p id="receiptSupplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
+                    <p id="receiptAcceptanceState" class="workspace-note receipt-accepted-label" role="status"></p>
                     <p id="receiptReadonly" class="receipt-error" hidden>На підставі вже створено приход. Кількості можна змінити тільки в 1С.</p>
                     <button type="button" id="receiptScan" class="action-btn receipt-scan-button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 7v10m3-10v10m4-10v10m3-10v10"/></svg>Сканувати приймання</button>
                     <div class="receipt-search"><input type="search" id="receiptLineSearch" placeholder="Знайти товар у накладній" aria-label="Знайти товар у накладній"></div>
