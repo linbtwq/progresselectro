@@ -171,6 +171,7 @@
                 <h1 class="page-title" id="receiptsTitle">Прихідні</h1>
                 <p id="receiptMessage" class="workspace-note" role="status"></p>
                 <div id="receiptListSection">
+                    <div class="workspace-actions"><button type="button" id="receiptListRefresh">Оновити список</button></div>
                     <form id="receiptFilter" class="history-filters"><label>Знайти накладну<input type="search" id="receiptQuery" maxlength="80" placeholder="Номер або постачальник"></label><details class="receipt-period"><summary>Період</summary><div><label>Від<input type="date" id="receiptFrom" required></label><label>До<input type="date" id="receiptTo" required></label></div></details><button type="submit">Знайти</button></form>
                     <div id="receiptList"></div><button type="button" id="receiptListMore" class="action-btn btn-secondary" hidden>Показати ще</button>
                 </div>

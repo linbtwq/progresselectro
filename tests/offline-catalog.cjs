@@ -6,10 +6,12 @@ const vm = require('node:vm');
 (async () => {
     const data = new Map();
     const requests = [];
+    let checkpoints=0;
     const navigator = {onLine: true};
     const localDB = {
         load: async key => data.get(key),
         save: async (key, value) => data.set(key, structuredClone(value)),
+        saveCatalogCheckpoint:async(key,index,items,checkpoint)=>{checkpoints++;data.set(key+':page:'+index,structuredClone(items));data.set(key+':pending',structuredClone(checkpoint));},
         commitCatalog: async (key, value) => {
             data.set(key, structuredClone(value));
             data.delete(key + ':pending');
@@ -58,6 +60,7 @@ const vm = require('node:vm');
     await ctx.loadGoodsData({silent:true});
     assert.equal(data.has('catalog:v1:a'), false);
     assert.equal(data.get('catalog:v1:a:pending').cursor, '1');
+    assert.equal(checkpoints,1,'page and resume cursor are saved through the atomic checkpoint');
     interrupted = false;
     await ctx.loadGoodsData();
     assert.deepEqual(requests, ['', '1', '1']);

@@ -40,11 +40,36 @@ async function pruneReceiptCache(user,now=Date.now()) {
     });
 }
 async function loadReceiptCache(id,user) {
-    const index=await pruneReceiptCache(user);
+    const index=await localDB.load('receipts:index:'+user.id)||{};
+    if(index[id] && Date.now()-index[id].downloadedAt>=RECEIPT_KEEP_MS && !receiptHasPendingDraft(id,user)){
+        await pruneReceiptCache(user);return undefined;
+    }
     const data=await localDB.load('receipt:v1:'+user.id+':'+id);
     // старые сохранения получают срок при первом открытии после обновления
     if(data && !index[id])await saveReceiptCache(data,user,true);
     return data;
+}
+function receiptListCacheSignature(params) {return JSON.stringify([params.from,params.to,params.q]);}
+async function loadReceiptListCache(user,params) {
+    const queries=await localDB.load('receipts:queries:'+user.id)||{};
+    const saved=queries[receiptListCacheSignature(params)];
+    return saved && Date.now()-saved.downloadedAt<RECEIPT_KEEP_MS && Array.isArray(saved.items) ? saved : null;
+}
+async function saveReceiptListCache(user,params,items,cursor) {
+    return receiptCacheTask(user,async()=>{
+        const key='receipts:queries:'+user.id,queries=await localDB.load(key)||{};
+        queries[receiptListCacheSignature(params)]={items,cursor,downloadedAt:Date.now()};
+        const recent=Object.entries(queries).filter(([,entry])=>Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS).sort((a,b)=>b[1].downloadedAt-a[1].downloadedAt).slice(0,10);
+        await localDB.save(key,Object.fromEntries(recent));
+    });
+}
+async function updateReceiptListCache(user,document) {
+    return receiptCacheTask(user,async()=>{
+        const key='receipts:queries:'+user.id,queries=await localDB.load(key);
+        if(!queries)return;
+        for(const query of Object.values(queries))query.items=query.items.map(item=>item.id===document.id ? {...item,...document} : item);
+        await localDB.save(key,queries);
+    });
 }
 async function receiptCachedList(user,params) {
     const index=await pruneReceiptCache(user),from=params.from,to=params.to,q=params.q.toLowerCase();

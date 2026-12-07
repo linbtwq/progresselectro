@@ -63,12 +63,34 @@ const localDB = {
             const tx = db.transaction(this.store, 'readwrite')
             const store = tx.objectStore(this.store)
             store.put(snapshot, key)
+            store.put({savedAt:snapshot.savedAt}, key + ':meta')
             const user = key.slice('catalog:v1:'.length)
             for (const code of changedPhotoCodes) store.delete('catalogPhoto:' + user + ':' + code)
             store.delete(key + ':pending')
             store.delete(IDBKeyRange.bound(key + ':page:', key + ':page:\uffff'))
             tx.oncomplete = resolve
             tx.onabort = () => reject(tx.error)
+        })
+    },
+
+    // порция и её курсор должны сохраниться вместе, без второй транзакции
+    async saveCatalogCheckpoint(key,index,items,checkpoint) {
+        const db=await this.getDb()
+        return new Promise((resolve,reject)=>{
+            const tx=db.transaction(this.store,'readwrite'),store=tx.objectStore(this.store)
+            store.put(items,key+':page:'+index);store.put(checkpoint,key+':pending')
+            tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error)
+        })
+    },
+
+    // старому каталогу добавляем маленькую метку версии в той же транзакции
+    async loadCatalogSnapshot(key) {
+        const db=await this.getDb()
+        return new Promise((resolve,reject)=>{
+            const tx=db.transaction(this.store,'readwrite'),store=tx.objectStore(this.store),request=store.get(key)
+            let snapshot
+            request.onsuccess=()=>{snapshot=request.result;if(snapshot)store.put({savedAt:snapshot.savedAt},key+':meta')}
+            tx.oncomplete=()=>resolve(snapshot);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error)
         })
     },
 
@@ -139,7 +161,7 @@ async function clearLocalDb() {
 
             req.onsuccess = () => {
                 for (const key of req.result || []) {
-                    if (key !== QUEUE_DB_KEY && key !== FAILED_DB_KEY && !String(key).startsWith('own:catalogPhoto:') && !String(key).startsWith('receipt:v1:') && !String(key).startsWith('receipts:index:')) {
+                    if (key !== QUEUE_DB_KEY && key !== FAILED_DB_KEY && !String(key).startsWith('own:catalogPhoto:') && !String(key).startsWith('receipt:v1:') && !String(key).startsWith('receipts:index:') && !String(key).startsWith('receipts:queries:')) {
                         store.delete(key)
                     }
                 }

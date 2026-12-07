@@ -13,6 +13,9 @@ async function autoRefreshTick() {
     if (document.visibilityState !== 'visible') return;
     if (isLoading || isSyncing) return;
     if (!currentUser) return;
+    // приёмка и отправка важнее фоновой проверки каталога
+    if(typeof receiptState!=='undefined' && (receiptState.saving || receiptState.review))return;
+    if(typeof receiptScanFlow!=='undefined' && receiptScanFlow)return;
 
     if (readQueue().length) {
         retryAttempt = 0;

@@ -11,12 +11,14 @@ function cancelGoodsLoad() {
     _goodsLoadAbort = null;
     catalogCapabilityCheckedAt = 0;
     lastCatalogCheckMetrics = null;
+    catalogSnapshot=null;catalogSnapshotUser=null;
 }
 
 let catalogSavedAt = 0;
 let lastCatalogCheckMetrics = null;
 const CATALOG_REFRESH_INTERVAL = 60000;
 let catalogCapabilityCheckedAt = 0;
+let catalogSnapshot=null, catalogSnapshotUser=null;
 
 function renderCatalogStatus(text) {
     const status = document.getElementById('offlineCatalogStatus');
@@ -72,9 +74,13 @@ async function downloadGoodsData({silent, manual}) {
     let serverResponded = false;
     isLoading = true;
     try {
+        if(!manual && catalogSnapshotUser===user.id && catalogSnapshot && Date.now()-catalogCapabilityCheckedAt<CATALOG_REFRESH_INTERVAL)return;
         // сначала показываем сохраненный каталог
-        const stored = await localDB.load(key).catch(() => null);
+        const meta=catalogSnapshotUser===user.id && catalogSnapshot ? await localDB.load(key+':meta').catch(()=>null) : null;
+        const stored=catalogSnapshot && meta?.savedAt===catalogSnapshot.savedAt && catalogSnapshotUser===user.id ? catalogSnapshot :
+            await (localDB.loadCatalogSnapshot ? localDB.loadCatalogSnapshot(key) : localDB.load(key)).catch(()=>null);
         if (!active()) return;
+        catalogSnapshot=stored;catalogSnapshotUser=user.id;
         if (stored?.savedAt > catalogSavedAt && Array.isArray(stored.items)) {
             const first = !catalogSavedAt;
             applyCatalog(stored);
@@ -120,6 +126,15 @@ async function downloadGoodsData({silent, manual}) {
         const checkedPages = capability.page?.batch_pages === 1 && stored?.pageInfo?.length
             ? await fetchCatalogBatches(stored.pageInfo, user, controller.signal, active, capability.page.batch_size, capability.page.batch_parallelism) : new Map();
         if (!active()) return;
+        // если все отпечатки и цепочка курсоров прежние, товары вообще не перебираем
+        if(!resume && stored?.pageInfo?.length && stored.pageInfo.every((info,index)=>{
+            const page=checkedPages.get(info.cursor),next=stored.pageInfo[index+1]?.cursor||'';
+            return page?.unchanged===true && page.fingerprint===info.fingerprint && page.next_cursor===next;
+        })) {
+            await localDB.save(key+':checked',{snapshotSavedAt:stored.savedAt,checkToken,checkedAt:Date.now()});
+            if(!active())return;
+            lastLoadedAt=Date.now();return 'updated';
+        }
         for (let index = 0; index < pageCount; index++) {
             const page = await localDB.load(key + ':page:' + index);
             if (!active()) return;
@@ -173,9 +188,10 @@ async function downloadGoodsData({silent, manual}) {
             cursor = page.next_cursor;
             if (cursor && !checkedPages.size) {
                 // сначала сохраняем порцию, потом курсор для следующей попытки
-                await localDB.save(key + ':page:' + pageCount++, items);
-                if (!active()) return;
-                await localDB.save(key + ':pending', {cursor, pageCount, startedAt, pageInfo, checkToken});
+                const index=pageCount++,checkpoint={cursor,pageCount,startedAt,pageInfo,checkToken};
+                if(localDB.saveCatalogCheckpoint)await localDB.saveCatalogCheckpoint(key,index,items,checkpoint);
+                else {await localDB.save(key+':page:'+index,items);if(!active())return;await localDB.save(key+':pending',checkpoint);}
+                if(!active())return;
             }
         } while (cursor && active());
         if (!active()) return;
@@ -190,6 +206,7 @@ async function downloadGoodsData({silent, manual}) {
         const saved = {items: pages.flat(), savedAt: Date.now(), pageInfo, ...(checkToken ? {checkToken} : {})};
         await localDB.commitCatalog(key, saved);
         if (!active()) return;
+        catalogSnapshot=saved;catalogSnapshotUser=user.id;
         applyCatalog(saved);
         lastLoadedAt = saved.savedAt;
         setConnectionStatus(true);

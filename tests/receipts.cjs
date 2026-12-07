@@ -37,6 +37,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     mode='ok';await ctx.submitReceipt();assert.equal(JSON.parse(storage.get('receiptDraft:employee:receipt-id')).status,'saved');
     assert.equal(vm.runInContext('receiptState.data.lines[0].quantity',ctx),0);
     assert.equal(vm.runInContext('receiptState.saving',ctx),false);
+    assert.equal(element('receiptSave').disabled,true,'acknowledged rows cannot be sent again');
+    assert.equal(element('receiptSave').textContent,'Збережено в 1С');
+    const acknowledged=posted;await ctx.submitReceipt();assert.equal(posted,acknowledged,'direct repeated call must not POST either');
+    vm.runInContext('receiptState.values[1]="2"',ctx);ctx.saveReceiptDraft();ctx.updateReceiptSummary();
+    assert.equal(element('receiptSave').disabled,false,'editing a saved row enables sending');
+    assert.equal(JSON.parse(storage.get('receiptDraft:employee:receipt-id')).savedValues[1],'0');
+    vm.runInContext('receiptState.values[1]="0"',ctx);ctx.saveReceiptDraft();ctx.updateReceiptSummary();
+    assert.equal(element('receiptSave').disabled,true,'returning to the acknowledged quantity cancels the pending change');
+    const restored=JSON.parse(storage.get('receiptDraft:employee:receipt-id'));assert.equal(restored.status,'saved');
+    ctx.restoreReceiptDraft(vm.runInContext('receiptState.data',ctx),user);ctx.updateReceiptSummary();
+    assert.equal(element('receiptSave').disabled,true,'reopening preserves the acknowledged state');
     vm.runInContext('receiptState.data=testData;receiptState.values={}',ctx);ctx.updateReceiptSummary();
     assert.equal(ctx.receiptReceived(data.lines[0]),0,'new receiving starts at zero');
     assert.equal(element('receiptSave').disabled,true,'unchecked zero must not overwrite quantities in 1C');
@@ -46,6 +57,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     confirmed=true;mode='same';await ctx.submitReceipt();assert.equal(posted,beforeConfirmation+1);
     assert.equal(payload.lines.length,1,'unchecked lines must not be sent');assert.equal(payload.lines[0].quantity,10);
     assert.match(element('receiptMessage').textContent,/№ 001.*збережено 1/);
+    vm.runInContext('receiptState.values[2]="3"',ctx);ctx.saveReceiptDraft();
+    await ctx.submitReceipt();assert.equal(payload.lines.length,1,'previously acknowledged rows stay out of a partial follow-up');assert.equal(payload.lines[0].line,2);
+    assert.equal(vm.runInContext('Object.keys(receiptState.values).length',ctx),2,'partial follow-up keeps all checked quantities');
+    assert.equal(element('receiptSave').disabled,true);
     const syncData={...data,lines:[{...data.lines[0],barcodes:['old'],scan_codes:[{barcode:'old',factor:12,variant_id:'variant'}]}]};
     ctx.syncData=syncData;vm.runInContext('receiptState.data=syncData',ctx);
     ctx.syncReceiptProductBarcodes(syncData,user,syncData.lines[0],[{barcode:'new'}],{previous:'old',barcode:'new',source:'save'});
