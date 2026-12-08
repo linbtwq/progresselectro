@@ -76,7 +76,8 @@ function updateThemeColor(isDark) {
             document.head.appendChild(meta)
         }
         // цвет системной панели совпадает с фоном текущей темы
-        meta.content = isDark ? '#15171b' : '#f4f5f7'
+        const photo = document.documentElement.classList.contains('photo-ui')
+        meta.content = photo ? (isDark ? '#191817' : '#f5f2ed') : (isDark ? '#15171b' : '#f4f5f7')
     } catch (e) {}
 }
 

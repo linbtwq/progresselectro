@@ -33,6 +33,11 @@
             var savedFont = localStorage.getItem('fontScale');
             if (savedFont) document.documentElement.style.fontSize = savedFont;
         } catch (e) {}
+        // старый вид можно включить через настройки или ссылку ?ui=classic
+        var interfaceStyle = 'photo';
+        try { interfaceStyle = localStorage.getItem('interfaceStyle') === 'classic' ? 'classic' : 'photo'; } catch (e) {}
+        try { var requestedStyle = new URLSearchParams(window.location.search).get('ui'); if (requestedStyle === 'classic' || requestedStyle === 'photo') interfaceStyle = requestedStyle; } catch (e) {}
+        document.documentElement.classList.toggle('photo-ui', interfaceStyle === 'photo');
     })();
     </script>
 
@@ -83,6 +88,7 @@
             <span>Розмір шрифту</span>
             <span class="menu-value" id="fontScaleValue">A</span>
         </button>
+        <label class="menu-item interface-choice" for="interfaceStyle"><span>Інтерфейс</span><select id="interfaceStyle"><option value="photo">Новий — Фото + дія</option><option value="classic">Попередній</option></select></label>
         <p class="settings-section">Застосунок</p>
         <a id="downloadApkLink" class="menu-item" href="https://github.com/linbtwq/progresselectro/releases/latest/download/ProgresElectro.apk">
             <span>Завантажити APK для Android</span>
@@ -264,6 +270,7 @@
     <script src="javascript/ui/focus.js"></script>
     <script src="javascript/ui/dialog.js"></script>
     <script src="javascript/ui/theme.js"></script>
+    <script src="javascript/ui/interfaceStyle.js"></script>
     <script src="javascript/ui/backToTop.js"></script>
     <script src="javascript/ui/modalDrag.js"></script>
     <script src="javascript/ui/quantityKeyboard.js"></script>

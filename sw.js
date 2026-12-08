@@ -40,7 +40,7 @@ const CACHE_NAME = `progres-electro-v${APP_VERSION}`;
 // и пока не используется, вернётся когда появится логика заказа
 const ASSETS = [
     './', './index.html', './style.css',
-    './css/modals.css', './css/ui.css', './css/mobile.css', './css/theme.css', './css/receiving.css',
+    './css/modals.css', './css/ui.css', './css/mobile.css', './css/theme.css', './css/receiving.css', './css/photo-ui.css',
     './manifest.json', './version.js', './images.jpg',
     './javascript/config.js', './javascript/auth.js',
     './javascript/core/utils.js', './javascript/core/storage.js',
@@ -49,7 +49,7 @@ const ASSETS = [
     './javascript/ui/icons.js', './javascript/ui/rows.js',
     './javascript/ui/toast.js', './javascript/ui/status.js',
     './javascript/ui/focus.js', './javascript/ui/dialog.js',
-    './javascript/ui/theme.js', './javascript/ui/backToTop.js',
+    './javascript/ui/theme.js', './javascript/ui/interfaceStyle.js', './javascript/ui/backToTop.js',
     './javascript/ui/modalDrag.js',
     './javascript/features/invoiceHistory.js', './javascript/features/recentSearches.js', './javascript/features/shipmentDraft.js', './javascript/features/workspace.js', './javascript/features/receipt-cache.js', './javascript/features/receipts.js', './javascript/features/receipt-scanner.js', './javascript/features/search.js', './javascript/features/goods-card.js',
     './javascript/features/barcodes.js', './javascript/app/load.js', './javascript/app/sync.js',
