@@ -141,6 +141,7 @@ function trapFocus(e) {
 
 function onKeyDown(e) {
     if (typeof e.key !== 'string') return
+    if (e.defaultPrevented || document.querySelector?.('dialog[open]')) return
     const inField = _isFormField(document.activeElement)
 
     // escape закрывает модалку или чистит поиск
@@ -170,6 +171,7 @@ function onKeyDown(e) {
 
     // r обновляет данные
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
+        if (getTopModal() || !currentUser || shipmentSending || shipmentReviewPending) return
         e.preventDefault()
         manualRefresh()
         return

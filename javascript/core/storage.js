@@ -150,7 +150,7 @@ const localDB = {
 // работает только потому, что QUEUE_DB_KEY и FAILED_DB_KEY
 // используются внутри clearLocalDb в момент вызова, а не при загрузке
 
-async function clearLocalDb() {
+async function clearLocalDb(throwOnError = false) {
     try {
         const db = await localDB.getDb()
 
@@ -169,9 +169,11 @@ async function clearLocalDb() {
 
             tx.oncomplete = () => resolve()
             tx.onerror = () => reject(tx.error)
+            tx.onabort = () => reject(tx.error)
         })
     } catch (e) {
         console.warn('[clearLocalDb]', e)
+        if (throwOnError) throw e
     }
 }
 

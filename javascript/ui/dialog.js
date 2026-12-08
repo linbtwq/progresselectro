@@ -36,8 +36,38 @@ const _isFormField = (el) => {
 // обработчики снимаются после закрытия чтобы не накопились
 // ============================================================
 
+let _confirmRequests = [];
+let _activeConfirm = null;
+
+// одно нажатие подтверждает только один вопрос; остальные ждут своей очереди
+function showConfirmDialog(options) {
+    return new Promise(resolve => {
+        _confirmRequests.push({options, resolve, user:typeof currentUser === 'undefined' ? null : currentUser});
+        nextConfirmDialog();
+    });
+}
+function nextConfirmDialog() {
+    if (_activeConfirm) return;
+    const request = _confirmRequests.shift();
+    if (!request) return;
+    if (request.user && request.user !== currentUser) {
+        request.resolve(false); nextConfirmDialog(); return;
+    }
+    _activeConfirm = request;
+    const finish = answer => {
+        _activeConfirm = null;
+        request.resolve(answer);
+        Promise.resolve().then(nextConfirmDialog);
+    };
+    renderConfirmDialog(request.options).then(finish, () => finish(false));
+}
+function cancelConfirmDialogs() {
+    for (const request of _confirmRequests.splice(0)) request.resolve(false);
+    if (_activeConfirm) document.getElementById('confirmDialogCancel')?.click();
+}
+
 // показывает общий диалог или проверку накладной в виде чека
-function showConfirmDialog({ title, message, details, receiptItems, receiptGroups, receiptTotal, documentResult, okText, cancelText, danger }) {
+function renderConfirmDialog({ title, message, details, receiptItems, receiptGroups, receiptTotal, documentResult, okText, cancelText, danger }) {
     return new Promise((resolve) => {
         const overlay = document.getElementById('confirmDialogOverlay')
         const titleEl = document.getElementById('confirmDialogTitle')
@@ -85,13 +115,17 @@ function showConfirmDialog({ title, message, details, receiptItems, receiptGroup
         cancelBtn.textContent = cancelText || 'Скасувати'
         okBtn.className = 'action-btn ' + (danger ? 'btn-danger' : 'btn-primary')
 
+        const previousFocus = document.activeElement;
+        let focusTimer;
         // удаляет обработчики чтобы они не сработали повторно
         const cleanup = () => {
+            clearTimeout(focusTimer)
             overlay.classList.remove('active')
             okBtn.removeEventListener('click', onOk)
             cancelBtn.removeEventListener('click', onCancel)
             overlay.removeEventListener('click', onOverlayClick)
             document.removeEventListener('keydown', onKey)
+            if (previousFocus && document.contains(previousFocus)) previousFocus.focus({preventScroll:true})
         }
 
         const onOk = () => { cleanup(); resolve(true) }
@@ -101,6 +135,8 @@ function showConfirmDialog({ title, message, details, receiptItems, receiptGroup
         // клавиши закрывают диалог
         // enter не срабатывает если фокус в поле ввода
         const onKey = (e) => {
+            if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+            if (typeof getTopModal === 'function' && getTopModal() !== overlay) return;
             if (e.key === 'Escape') {
                 e.preventDefault()
                 onCancel()
@@ -117,7 +153,7 @@ function showConfirmDialog({ title, message, details, receiptItems, receiptGroup
         document.addEventListener('keydown', onKey)
 
         overlay.classList.add('active')
-        setTimeout(() => okBtn.focus(), 80)
+        focusTimer = setTimeout(() => { if (overlay.classList.contains('active')) okBtn.focus() }, 80)
     })
 }
 // формирует строки чека, экранируя названия товаров перед вставкой в разметку

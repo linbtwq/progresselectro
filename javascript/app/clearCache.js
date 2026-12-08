@@ -34,6 +34,9 @@ function initClearCacheButton() {
     if (!btn) return
 
     btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        const previousText = btn.textContent;
         closeSettingsPanel();
         // защищаем неотправленные записи от случайного удаления
         if (readQueue().length > 0) {
@@ -42,6 +45,7 @@ function initClearCacheButton() {
                 message: 'Неможливо очистити кеш: є невідправлені дані. Дочекайтеся появи мережі.',
                 cancelText: 'Закрити'
             })
+            btn.disabled = false;
             return
         }
 
@@ -53,7 +57,7 @@ function initClearCacheButton() {
             cancelText: 'Скасувати',
             danger: true
         })
-        if (!ok) return
+        if (!ok) { btn.disabled = false; return }
 
         btn.disabled = true
         btn.textContent = '⏳'
@@ -62,34 +66,20 @@ function initClearCacheButton() {
             // удаляем кешированные ресурсы приложения
             if ('caches' in window) {
                 const keys = await caches.keys()
-                await Promise.all(keys.map(k => caches.delete(k)))
+                await Promise.all(keys.filter(k => k.startsWith('progres-electro-v')).map(k => caches.delete(k)))
             }
 
-            await clearLocalDb()
+            await clearLocalDb(true)
 
-            // сохраняем пользовательские настройки и незавершенные записи
-            const keepUser = localStorage.getItem('currentUser')
-            const keepDark = localStorage.getItem('darkMode')
-            const keepMode = localStorage.getItem('searchMode')
-            const keepFailed = localStorage.getItem(FAILED_LS_KEY)
-            const keepLocks = localStorage.getItem('pointLocks')
-            const keepQueue = localStorage.getItem(QUEUE_LS_KEY)
-
-            // черновики и история пользователей сохраняются при очистке кеша
-            const workData = Object.keys(localStorage).filter(key => key.startsWith('shipmentDraft:') || key.startsWith('customerOrderDraft:') || key.startsWith('receiptDraft:') || key.startsWith('recentSearches:') || key.startsWith('invoiceHistory:'))
-                .map(key => [key, localStorage.getItem(key)]);
-            localStorage.clear()
-            for (const [key, value] of workData) localStorage.setItem(key, value);
-
-            if (keepQueue) localStorage.setItem(QUEUE_LS_KEY, keepQueue)
-            if (keepUser) localStorage.setItem('currentUser', keepUser)
-            if (keepDark) localStorage.setItem('darkMode', keepDark)
-            if (keepMode) localStorage.setItem('searchMode', keepMode)
-            if (keepFailed) localStorage.setItem(FAILED_LS_KEY, keepFailed)
-            if (keepLocks) localStorage.setItem('pointLocks', keepLocks)
+            // каталог хранится в IndexedDB. Настройки, адрес 1С и черновики
+            // в localStorage не являются кешем и не требуют удаления.
 
         } catch (e) {
             console.warn('[clear cache]', e)
+            btn.disabled = false;
+            btn.textContent = previousText;
+            showToast('Не вдалося повністю очистити кеш. Спробуйте ще раз; налаштування та чернетки збережено.', true);
+            return;
         }
 
         setTimeout(() => location.reload(), 300)

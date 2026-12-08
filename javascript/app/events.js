@@ -101,7 +101,10 @@ function initEventListeners() {
 function scheduleStatusLoop() {
     if (statusTimer) clearInterval(statusTimer);
     statusTimer = setInterval(() => {
-        if (document.visibilityState === 'visible' && currentUser) renderStatus();
+        if (document.visibilityState === 'visible' && currentUser) {
+            renderStatus();
+            checkAppUpdate();
+        }
     }, 15000);
 }
 

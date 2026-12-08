@@ -31,6 +31,9 @@
 // null пока сессии нет
 // объект вида id, name, isAdmin когда вход выполнен
 let currentUser = null;
+let _loginSequence = 0;
+let _loginAbort = null;
+let _authFadeTimer = null;
 
 // ============================================================
 // блок 1. восстановление сессии при запуске
@@ -54,7 +57,7 @@ let currentUser = null;
         }
     } catch (e) {
         // json битый, чистим ключ и продолжаем как гость
-        localStorage.removeItem('currentUser');
+        try { localStorage.removeItem('currentUser'); } catch {}
         currentUser = null;
     }
 })();
@@ -125,7 +128,7 @@ async function login() {
     const loginBtn = authOverlay ? authOverlay.querySelector('.action-btn') : null;
 
     // если хоть одного элемента нет выходим
-    if (!pinInput || !errorMsg || !authOverlay || !loginBtn) return;
+    if (!pinInput || !errorMsg || !authOverlay || !loginBtn || loginBtn.disabled) return;
 
     const pin = pinInput.value.trim();
     if (!pin) {
@@ -139,12 +142,16 @@ async function login() {
     loginBtn.disabled = true;
     loginBtn.textContent = 'Перевірка...';
     errorMsg.style.display = 'none';
+    const sequence = ++_loginSequence;
+    const controller = new AbortController();
+    _loginAbort = controller;
 
     try {
         // адрес сервиса берем из настроек и убираем завершающий слеш
         const apiBaseUrl = String(APP_CONFIG.apiBase).replace(/\/+$/, '');
         const response = await fetchWithTimeout(`${apiBaseUrl}/login`, {
             method: 'POST',
+            signal: controller.signal,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ pin })
         });
@@ -153,6 +160,7 @@ async function login() {
         if (!response.ok) throw Object.assign(new Error('server'), {status: response.status});
 
         const data = await response.json();
+        if (sequence !== _loginSequence) return;
 
         // пустой код или код 0 значит пин неверный
         if (!data || !data.Code || String(data.Code) === '0') {
@@ -165,11 +173,14 @@ async function login() {
             name: data.Name || 'Користувач',
             isAdmin: data.IsAdmin === true
         };
-        localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        let remembered = true;
+        try { localStorage.setItem('currentUser', JSON.stringify(currentUser)); }
+        catch { remembered = false; }
 
         // плавно прячем форму входа
         authOverlay.classList.add('fade-out');
-        setTimeout(() => {
+        _authFadeTimer = setTimeout(() => {
+            if (sequence !== _loginSequence) return;
             authOverlay.style.display = 'none';
             authOverlay.classList.remove('fade-out');
         }, 250);
@@ -178,8 +189,12 @@ async function login() {
         pinInput.value = '';
         showUserInfo();
         if (typeof startApp === 'function') startApp();
+        if (!remembered && typeof showToast === 'function') showToast('Вхід виконано, але браузер не дозволив зберегти сесію. Після перезапуску знадобиться ПІН.', true);
     } catch (err) {
-        errorMsg.textContent = await loginErrorMessage(err);
+        if (sequence !== _loginSequence) return;
+        const message = await loginErrorMessage(err);
+        if (sequence !== _loginSequence) return;
+        errorMsg.textContent = message;
         errorMsg.style.display = 'block';
 
         // короткая вибрация на мобильных
@@ -191,9 +206,12 @@ async function login() {
         pinInput.value = '';
     } finally {
         // снимаем блокировку кнопки в любом случае
-        loginBtn.disabled = false;
-        loginBtn.textContent = 'Увійти';
-        pinInput.focus();
+        if (sequence === _loginSequence) {
+            _loginAbort = null;
+            loginBtn.disabled = false;
+            loginBtn.textContent = 'Увійти';
+            if (!currentUser) pinInput.focus();
+        }
     }
 }
 
@@ -229,6 +247,12 @@ async function loginErrorMessage(error) {
 // ============================================================
 
 function logout() {
+    ++_loginSequence;
+    _loginAbort?.abort();
+    _loginAbort = null;
+    clearTimeout(_authFadeTimer);
+    if (typeof cancelConfirmDialogs === 'function') cancelConfirmDialogs();
+    document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     // сбрасываем данные товаров
     if (typeof goodsData !== 'undefined') {
         goodsData = [];
@@ -246,7 +270,7 @@ function logout() {
         .forEach(m => m.classList.remove('active'));
 
     // стираем пользователя
-    localStorage.removeItem('currentUser');
+    try { localStorage.removeItem('currentUser'); } catch {}
     currentUser = null;
 
     // чистим локальную базу кеша
@@ -258,7 +282,12 @@ function logout() {
 
     // показываем форму входа
     const authOverlay = document.getElementById('authOverlay');
-    if (authOverlay) authOverlay.style.display = 'flex';
+    if (authOverlay) {
+        authOverlay.style.display = 'flex';
+        authOverlay.classList.remove('fade-out');
+        const button = authOverlay.querySelector('.action-btn');
+        if (button) { button.disabled = false; button.textContent = 'Увійти'; }
+    }
 
     const pinInput = document.getElementById('pinInput');
     if (pinInput) {

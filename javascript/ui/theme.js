@@ -26,7 +26,8 @@
 // ============================================================
 
 function initTheme() {
-    let isDarkMode = localStorage.getItem('darkMode') === 'true'
+    let isDarkMode = false
+    try { isDarkMode = localStorage.getItem('darkMode') === 'true' } catch {}
     if (isDarkMode) document.body.classList.add('dark-theme')
 
     // убираем класс, который предотвращал fouc при загрузке
@@ -52,7 +53,7 @@ function initTheme() {
     themeBtn.addEventListener('click', () => {
         document.body.classList.toggle('dark-theme')
         const isDark = document.body.classList.contains('dark-theme')
-        localStorage.setItem('darkMode', isDark)
+        try { localStorage.setItem('darkMode', isDark) } catch {}
         setThemeIcon(isDark)
         updateThemeColor(isDark)
     })
@@ -97,7 +98,8 @@ function initFontScale() {
     const labels = ['a', 'a+', 'a++'];
 
     // восстанавливаем сохраненный размер
-    let current = localStorage.getItem('fontScale') || '16px';
+    let current = '16px';
+    try { current = localStorage.getItem('fontScale') || current; } catch {}
     let idx = sizes.indexOf(current);
     if (idx === -1) idx = 0; // если в кеше мусор, ставим стандартный
 
@@ -116,7 +118,7 @@ function initFontScale() {
         idx = (idx + 1) % sizes.length;
         const newSize = sizes[idx];
         
-        localStorage.setItem('fontScale', newSize);
+        try { localStorage.setItem('fontScale', newSize); } catch {}
         apply(newSize, idx);
     });
 }
