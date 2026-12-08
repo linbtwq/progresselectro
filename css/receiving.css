@@ -8,11 +8,11 @@
 .receiving-header-title strong { font-size:1.1rem; }
 .receiving-header-title #receiptNumber { font-size:.78rem; color:#e2e8f0; overflow-wrap:anywhere; }
 .receiving-supplier { font-weight:650; margin:10px 2px 5px; }
-.receiving-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:18px 0 10px; }
-.receiving-summary button { display:grid; gap:8px; justify-items:center; min-width:0; padding:12px 2px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text-muted); }
+.receiving-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:12px 0 8px; }
+.receiving-summary button { display:grid; gap:4px; justify-items:center; min-width:0; min-height:52px; padding:7px 2px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text-muted); }
 .receiving-summary button[aria-pressed="true"] { border-color:var(--receiving-blue); box-shadow:inset 0 0 0 1px var(--receiving-blue); }
-.receiving-summary span { font-size:.65rem; white-space:nowrap; }
-.receiving-summary b { font-size:1.5rem; font-variant-numeric:tabular-nums; color:var(--text-heading); }
+.receiving-summary span { font-size:.6rem; white-space:nowrap; }
+.receiving-summary b { font-size:1.1rem; font-variant-numeric:tabular-nums; color:var(--text-heading); }
 .receiving-summary [data-receipt-view="checked"] b { color:var(--success); }
 .receiving-summary [data-receipt-view="difference"] b { color:var(--danger); }
 .receiving-summary [data-receipt-view="pending"] b { color:var(--warning); }
@@ -85,7 +85,17 @@
 .position-list { background:#f7d269; color:#403317; border:1px solid #dfb44c; font-size:1.15rem; }
 .position-confirm { background:var(--receiving-green); color:white; border:1px solid var(--receiving-green); font-size:1rem; line-height:1.3; }
 .position-confirm:disabled { background:var(--surface-2); color:var(--text-muted); border-color:var(--border); }
-.position-camera { height:210px; overflow:hidden; border-radius:12px; background:#101216; }
+.position-camera { position:relative; height:170px; overflow:hidden; border-radius:12px; background:#101216; }
+.position-camera-fallback { display:grid; align-content:center; justify-items:center; gap:8px; height:100%; padding:12px; color:#e2e8f0; text-align:center; font-size:.75rem; }
+.position-camera-fallback button { min-height:44px; padding:6px 12px; border:1px solid #ffffff55; border-radius:8px; background:transparent; color:white; font-size:.7rem; }
+#positionCamera #scannerCloseBtn { display:none; }
+#receiptPosition:is([data-state="quantity"],[data-state="manual"]) .position-capture { display:grid; grid-template-columns:108px minmax(0,1fr); gap:10px; align-items:stretch; margin:8px 0 12px; }
+#receiptPosition:is([data-state="quantity"],[data-state="manual"]) .position-camera { grid-column:1; grid-row:1; height:84px; }
+#receiptPosition:is([data-state="quantity"],[data-state="manual"]) .position-status { grid-column:2; grid-row:1; display:grid; align-content:center; margin:0; }
+#receiptPosition:is([data-state="quantity"],[data-state="manual"]) .scanner-target { height:50px; }
+#receiptPosition:is([data-state="quantity"],[data-state="manual"]) .scanner-controls { display:none; }
+#receiptPosition:is([data-state="quantity"],[data-state="manual"]) .position-camera-fallback { padding:4px; gap:3px; font-size:.6rem; }
+#receiptPosition:is([data-state="quantity"],[data-state="manual"]) .position-camera-fallback button { padding:3px; font-size:.6rem; }
 #barcodeScannerOverlay.scanner-inline { position:relative; inset:auto; width:100%; height:100%; display:none; padding:0; border-radius:12px; }
 #barcodeScannerOverlay.scanner-inline.active { display:block; }
 .scanner-inline .scanner-box { max-width:none; }

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 (async()=>{
     const user={id:'employee'},elements=new Map(),drafts=new Map();
     const element=id=>{
-        if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,disabled:false,innerHTML:'',dataset:{},focus(){},scrollIntoView(){},replaceChildren(){},setAttribute(){},classList:{add(){},remove(){},toggle(){},contains:()=>false}});
+        if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,disabled:false,innerHTML:'',dataset:{},focus(){},scrollIntoView(){},replaceChildren(){},setAttribute(){},querySelector:()=>null,classList:{add(){},remove(){},toggle(){},contains:()=>false}});
         return elements.get(id);
     };
     const row=(line,expected)=>({line,product_id:'p'+line,code:String(line),name:'Товар '+line,expected,quantity:expected,unit:'шт',barcodes:['code'+line]});
@@ -13,7 +13,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
         readJsonSafe:(key,fallback)=>drafts.has(key)?JSON.parse(drafts.get(key)):fallback,
         localStorage:{setItem:(key,value)=>drafts.set(key,value),removeItem:key=>drafts.delete(key)},
         localDB:{saveGoodsBarcodes:async()=>{}},saveReceiptCache:async()=>{},showConfirmDialog:async()=>confirm,
-        closeBarcodeScanner(){cameraClosed++;},showToast(){},testData:data
+        closeBarcodeScanner(){cameraClosed++;},getTopModal:()=>null,showToast(){},testData:data
     });
     for(const file of ['receipts','receipt-scanner','receipt-position'])vm.runInContext(fs.readFileSync('javascript/features/'+file+'.js','utf8'),ctx);
     const run=source=>vm.runInContext(source,ctx);
@@ -24,6 +24,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     assert(element('positionConfirm').disabled);
     ctx.receiptPositionScanned(data.lines[0],'code1');
     assert.equal(run('receiptPositionState.mode'),'quantity');assert(element('positionConfirm').disabled,'blank quantity is not zero confirmation');
+    assert.equal(element('positionCamera').hidden,false,'camera preview remains visible while entering quantities');
+    assert.equal(ctx.receiptPositionCanScan(),false,'decoding must wait for quantity confirmation');
     for(const key of ['0',',','1','2','5','9'])ctx.handleReceiptPositionKey(key);
     assert.equal(element('positionQuantity').value,'0,125','keypad must limit fractions to three digits');
     assert.equal(ctx.receiptPositionTotal('0,125'),0.125);
@@ -50,5 +52,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     const opening=ctx.startReceiptPositionCamera();run('receiptPositionState={user:currentUser,data:testData,line:2,mode:"scanning"}');
     const beforeClose=cameraClosed;release();await opening;assert.equal(cameraClosed,beforeClose,'late camera response cannot stop the next position camera');
     reset();run('receiptState.data.readonly=true');const beforePosted=posted;await ctx.confirmReceiptPosition();assert.equal(posted,beforePosted);
-    console.log('PASS: wrong item protection, explicit zero, decimal keypad, additive scans, manual replacement, draft save, row filters, navigation cancellation, instant scan and barcode transitions, stale camera and readonly');
+    let detections=0,handled=0,scheduled=0,allowed=false,finishDetection;
+    const camera=vm.createContext({console,navigator:{},setTimeout:()=>++scheduled,clearTimeout(){},document:{addEventListener(){},getElementById:id=>id==='scannerVideo'?{paused:false,ended:false,readyState:4}:{classList:{contains:()=>true}}}});
+    vm.runInContext(fs.readFileSync('javascript/scanner.js','utf8'),camera);
+    camera.canScan=()=>allowed;camera.detect=()=>{detections++;return new Promise(resolve=>finishDetection=resolve);};camera.handle=()=>{handled++;};
+    vm.runInContext('_barcodeDetector={detect};scannerCanScan=canScan;scannerResultHandler=handle;scannerContinuous=true',camera);
+    await camera.startScanLoop();assert.equal(detections,0,'paused recognition must not spend work on frames');assert(scheduled>0);
+    allowed=true;const detecting=camera.startScanLoop();allowed=false;const beforeSchedule=scheduled;
+    finishDetection([{rawValue:'late-frame'}]);await detecting;
+    assert.equal(handled,0,'an in-flight frame cannot interrupt quantity entry');assert(scheduled>beforeSchedule,'paused camera must schedule a future recognition attempt');
+    console.log('PASS: wrong item protection, explicit zero, decimal keypad, additive scans, manual replacement, draft save, row filters, navigation cancellation, camera transitions, visible preview, paused recognition, stale frame/camera and readonly');
 })().catch(error=>{console.error(error);process.exitCode=1;});

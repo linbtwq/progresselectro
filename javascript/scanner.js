@@ -95,6 +95,7 @@ let lastBatchBarcode = '';
 let emptyScanFrames = 0;
 let scannerResultHandler = null;
 let scannerCloseHandler = null;
+let scannerCanScan = null;
 let scannerContinuous = false;
 let scannerLastAcceptedAt = 0;
 
@@ -115,6 +116,7 @@ async function openBarcodeScanner(continueBatch = false, onResult = null, option
     if (overlay && overlay.classList.contains('active')) return;
     scannerResultHandler = onResult;
     scannerCloseHandler = options.onClose || null;
+    scannerCanScan = options.canScan || null;
     scannerContinuous = options.continuous === true;
     if (continueBatch !== true) lastBatchBarcode = '';
     emptyScanFrames = 0;
@@ -237,6 +239,12 @@ async function startScanLoop() {
         return;
     }
 
+    // видео остаётся живым, но во время ввода количества распознавание ждёт
+    if(scannerCanScan && !scannerCanScan()){
+        _scanTimerId=setTimeout(startScanLoop,200);
+        return;
+    }
+
     if (_scanInFlight) {
         _scanTimerId = setTimeout(startScanLoop, 80);
         return;
@@ -246,6 +254,8 @@ async function startScanLoop() {
     try {
         const barcodes = await _barcodeDetector.detect(video);
         if (session !== _scanSession) return;
+
+        if(scannerCanScan && !scannerCanScan()){_scanTimerId=setTimeout(startScanLoop,200);return;}
 
         if (!barcodes?.length && video.readyState >= 2 && ++emptyScanFrames >= (scannerContinuous ? 3 : 2)) {
             lastBatchBarcode = '';
@@ -343,6 +353,7 @@ function closeBarcodeScanner() {
     const onClose=scannerCloseHandler;scannerCloseHandler=null;
     scannerResultHandler = null;
     scannerContinuous = false;
+    scannerCanScan = null;
     ++_scanSession;
     const video = document.getElementById('scannerVideo');
     if (video) { video.pause(); video.srcObject = null; }

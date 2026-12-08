@@ -40,7 +40,7 @@ function startReceiptScanning() {
     if(!currentUser || !receiptState.data || receiptState.data.readonly || receiptState.saving || receiptState.review || receiptState.conflict)return;
     if(typeof openReceiptPosition==='function'){
         const row=receiptState.data.lines.find(row=>!receiptReviewed(row)) || receiptState.data.lines[0];
-        if(row){openReceiptPosition(row.line);startReceiptPositionCamera();}return;
+        if(row)openReceiptPosition(row.line);return;
     }
     receiptScanFlow={user:currentUser,data:receiptState.data,history:[],sequence:0};
     resumeReceiptCamera(false);
@@ -93,7 +93,7 @@ async function handleReceiptScan(code) {
     let matches=receiptScanMatches(receiptScanFlow.data,code);
     if(matches.length){if(matches.length===1)acceptReceiptScannedRow(matches[0],code);else showReceiptScanChoice(code,matches,false);return;}
     const flow=receiptScanFlow,sequence=flow.sequence;
-    closeBarcodeScanner();
+    if(!(typeof receiptPositionActive==='function' && receiptPositionActive()))closeBarcodeScanner();
     showReceiptCatalogNotice(code,'Шукаємо товар у каталозі…','lookup');
     flow.lookup?.abort();flow.lookup=new AbortController();
     try {
@@ -132,7 +132,7 @@ function showReceiptCatalogNotice(code,message,mode) {
 }
 function showReceiptScanChoice(code,matches,unknown,selecting=false) {
     if(unknown && !selecting && typeof receiptPositionActive==='function' && receiptPositionActive()){showReceiptPositionNotice(code,'Цей штрихкод не знайдено в каталозі.','unknown');return;}
-    closeBarcodeScanner();
+    if(!(typeof receiptPositionActive==='function' && receiptPositionActive()))closeBarcodeScanner();
     receiptScanStep={code,matches,unknown,mode:'select',selected:null,busy:false};
     document.getElementById('receiptScanTitle').textContent=unknown ? 'Новий штрихкод' : 'Оберіть товар';
     document.getElementById('receiptScanDescription').textContent=unknown ? 'Код '+code+' не знайдено в накладній. До якого товару його додати?' : 'Цей штрихкод є в кількох рядках. Оберіть потрібну характеристику й одиницю.';

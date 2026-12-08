@@ -225,7 +225,6 @@ function renderReceiptDocument() {
     document.getElementById('receiptSupplier').textContent=doc.supplier || 'Постачальник не вказаний';
     document.getElementById('receiptDocumentMeta').textContent=[formatInvoiceDate(doc.date),doc.supplier_number ? 'Документ постачальника: '+doc.supplier_number : '',doc.comment].filter(Boolean).join(' · ');
     document.getElementById('receiptReadonly').hidden=!data.readonly;
-    document.getElementById('receiptScan').hidden=data.readonly;
     renderReceiptLines();
 }
 function renderReceiptLines() {
@@ -402,7 +401,6 @@ function initReceipts() {
         const row=event.target.closest('[data-receipt-line]');
         if(row){const line=Number(row.dataset.receiptLine);if(typeof openReceiptPosition==='function')openReceiptPosition(line);else openReceiptProduct(line,row.querySelector('[data-receipt-product]'));}
     });
-    document.getElementById('receiptScan').addEventListener('click',startReceiptScanning);
     initReceiptScanner();
     if(typeof initReceiptPosition==='function')initReceiptPosition();
     document.getElementById('receiptSave').addEventListener('click',submitReceipt);
