@@ -56,8 +56,8 @@ function goodsCardHtml(item, idx, query = '', ordered = 0, field = 'all') {
             </span>
             <span class="goods-description">
                 <span class="goods-title">${name}</span>
-                ${code ? `<span class="goods-code">${code}</span>` : ''}
-                ${query ? `<span class="goods-match">${goodsMatchReason(item,query,field)}</span>` : ''}
+                <span class="goods-meta">${code ? `<span class="goods-code">${code}</span>` : ''}
+                ${query ? `<span class="goods-match">${goodsMatchReason(item,query,field)}</span>` : ''}</span>
                 ${goodsStockHtml(item)}
                 <span class="goods-stock draft-quantity"${ordered ? '' : ' hidden'}>${ordered ? 'У замовленні: ' + fmt(ordered) : ''}</span>
             </span>
