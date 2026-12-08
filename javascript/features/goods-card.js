@@ -260,6 +260,26 @@ async function uploadGoodsPhoto(file, code, user) {
     }
 }
 
+// большую картинку открываем из того же кеша, без повторной загрузки из 1с
+async function openGoodsPhotoPreview(code,parent,user,trigger) {
+    if(currentUser!==user || !parent.open || parent.dataset.photoPreviewPending || document.querySelector('.goods-photo-preview[open]'))return;
+    parent.dataset.photoPreviewPending='true';
+    try {
+        const key='catalogPhoto:'+user.id+':'+code;
+        const photo=await localDB.load('own:'+key) || await localDB.load(key);
+        if(!photo || currentUser!==user || !parent.open)return;
+        const url=URL.createObjectURL(photo),preview=document.createElement('dialog');
+        preview.className='goods-photo-preview';preview.setAttribute('aria-label','Фото товару');
+        preview.innerHTML='<form method="dialog"><button type="submit" class="modal-close" aria-label="Закрити фото">×</button></form><img alt="">';
+        preview.querySelector('img').src=url;
+        const closeWithParent=()=>{if(preview.open)preview.close();};
+        preview.addEventListener('close',()=>{URL.revokeObjectURL(url);parent.removeEventListener('close',closeWithParent);preview.remove();if(trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
+        parent.addEventListener('close',closeWithParent,{once:true});
+        document.body.append(preview);preview.showModal();
+    } catch {if(currentUser===user && parent.open)showToast('Не вдалося відкрити фото',true);}
+    finally {delete parent.dataset.photoPreviewPending;}
+}
+
 // открывает сведения о товаре и проверяет доступность в 1с
 async function openGoodsDetails(item, trigger, batch = false, options = {}) {
     const user = currentUser;
@@ -272,12 +292,13 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
     dialog.innerHTML = '<form method="dialog"><button class="modal-close" aria-label="Закрити">×</button></form>' +
         '<div class="goods-details-body"><h3></h3><p class="goods-details-code"></p><p class="goods-details-price"></p><p class="goods-details-stock-status" role="status"></p>' +
         '<div class="goods-stock-locations" hidden></div>' +
-        '<div class="goods-details-photo">' + goodsPhotoHtml(item.code) + '</div>' +
-        (goodsPhotoHtml(item.code) ? '<button type="button" class="action-btn btn-secondary goods-photo-button">Завантажити фото</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' : '') +
-        '<details class="goods-barcodes"'+(receipt ? ' open' : '')+'><summary>Штрихкоди</summary><ul class="goods-barcode-list"></ul>' +
+        '<div class="goods-details-photo">' + goodsPhotoHtml(item.code) + '<button type="button" class="goods-photo-enlarge" aria-label="Збільшити фото"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button></div>' +
+        '<div class="goods-detail-tools"><h4 class="goods-detail-tools-title">Додатково</h4>' +
+        (goodsPhotoHtml(item.code) ? '<button type="button" class="action-btn btn-secondary goods-photo-button"><svg class="goods-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4v14H4z"/><circle cx="12" cy="12" r="4"/></svg><span>Завантажити фото</span></button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' : '') +
+        '<details class="goods-barcodes"'+(receipt ? ' open' : '')+'><summary><svg class="goods-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M7 7v10m3-10v10m4-10v10m3-10v10"/></svg>Штрихкоди</summary><ul class="goods-barcode-list"></ul>' +
         '<button type="button" class="action-btn btn-secondary" data-barcode-add disabled>Додати штрихкод</button><form hidden><label>Штрихкод<input type="text" maxlength="30" autocomplete="off" required></label>' +
         '<button type="submit" class="action-btn btn-secondary" disabled>Додати штрихкод</button>' +
-        '<button type="button" data-barcode-cancel hidden>Скасувати зміну</button></form><p role="status"></p></details>' +
+        '<button type="button" data-barcode-cancel hidden>Скасувати зміну</button></form><p role="status"></p></details></div>' +
         '</div>' + (batch ? '<footer class="goods-details-footer"><button type="button" class="action-btn btn-secondary" data-scan-next>Наступний штрихкод</button></footer>' : '');
     dialog.querySelector('h3').textContent = item.name;
     dialog.querySelector('.goods-details-code').textContent = 'Код ' + item.code;
@@ -313,6 +334,8 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
     }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
+    const enlarge=dialog.querySelector('.goods-photo-enlarge');
+    enlarge.addEventListener('click',()=>openGoodsPhotoPreview(String(item.code),dialog,user,enlarge));
     initGoodsBarcodes(dialog, item, user,options.barcodes);
     if (!receipt && typeof offerUnmatchedBarcode === 'function') offerUnmatchedBarcode(dialog, user);
     if (typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') {
@@ -362,7 +385,7 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
         const matchesPosition = (position, location) => position.code === item.code
             && sameShipmentSource(position.source, sourceOf(location))
             && (position.source?.variant_id || '') === (location.variant_id || '');
-        const buttonText = qty => qty > 0 ? 'У замовленні: ' + fmt(qty) + ' · Змінити' : 'Додати';
+        const buttonText = qty => qty > 0 ? 'У замовленні: ' + fmt(qty) + ' · Змінити' : 'Додати до замовлення';
         const choose = (location, triggerButton) => {
             if (currentUser !== user) return;
             restoreShipmentDraft();
@@ -401,7 +424,7 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
                         ${store ? `<strong>Магазин: ${escapeHtml(String(store))}</strong>` : ''}
                         <ul>${group.map(row => {
                             const qty = draft.find(position => matchesPosition(position, row))?.qty || 0;
-                            return `<li><span>${escapeHtml(String(row.variant || 'Без характеристики'))}</span>
+                            return `<li class="stock-offer" data-empty-variant="${!String(row.variant || '').trim()}"><span class="stock-offer-name"><span class="stock-variant-original">${escapeHtml(String(row.variant || 'Без характеристики'))}</span><span class="stock-variant-simple">В наявності</span>${canAdd ? `<small class="stock-offer-price">${money(Number(row.price))} ₴</small>` : ''}</span>
                                 <b>${fmt(Number(row.quantity))}</b>
                                 ${canAdd ? `<button type="button" class="stock-order-button" data-stock-index="${available.indexOf(row)}">${buttonText(qty)}</button>` : ''}
                             </li>`;
@@ -410,6 +433,7 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
             };
             const total = totalStockQuantity([...available, ...unavailable]);
             const orderable = totalStockQuantity(available);
+            section.dataset.singleOffer=String(available.length===1 && unavailable.length===0);
             section.innerHTML = `<div class="stock-total"><strong>Загальний залишок</strong><b>${fmt(total)}</b></div>` +
                 (orderable < total ? `<div class="stock-total"><strong>До замовлення</strong><b>${fmt(orderable)}</b></div>` : '') +
                 (available.length ? '<section class="stock-group"><h4>'+(receipt ? 'Доступні залишки' : 'Можна замовити')+'</h4>' + renderStockGroups(available, !receipt) + '</section>' : '') +

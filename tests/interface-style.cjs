@@ -6,10 +6,10 @@ const ctx=vm.createContext({console,URL,document:{documentElement:{classList:roo
     window:{location:{href:'https://example.test/?other=1&ui=classic#section'},history:{state:{keep:true},replaceState:(state,_,url)=>{assert.equal(state.keep,true);replaced=url;}},addEventListener:(name,handler)=>listeners[name]=handler},
     localStorage:{setItem:(key,value)=>{if(blocked)throw Error('blocked');saved.set(key,value);}},showToast:()=>notices++});
 for(const file of ['theme','interfaceStyle'])vm.runInContext(fs.readFileSync('javascript/ui/'+file+'.js','utf8'),ctx);
-root.add('photo-ui');ctx.initInterfaceStyle();assert.equal(control.value,'photo');assert.equal(meta.content,'#f5f2ed');assert.equal(saved.has('interfaceStyle'),false,'boot must not rewrite a saved preference');
+root.add('photo-ui');ctx.initInterfaceStyle();assert.equal(control.value,'photo');assert.equal(meta.content,'#f5f5f5');assert.equal(saved.has('interfaceStyle'),false,'boot must not rewrite a saved preference');
 control.value='classic';listeners.change();assert.equal(root.contains('photo-ui'),false);assert.equal(saved.get('interfaceStyle'),'classic');assert.equal(meta.content,'#f4f5f7');assert.equal(replaced,'https://example.test/?other=1#section');
 control.value='photo';listeners.change();assert(root.contains('photo-ui'));assert.equal(saved.get('interfaceStyle'),'photo');
-body.add('dark-theme');ctx.applyInterfaceStyle('photo');assert.equal(meta.content,'#191817');ctx.applyInterfaceStyle('classic');assert.equal(meta.content,'#15171b');
+body.add('dark-theme');ctx.applyInterfaceStyle('photo');assert.equal(meta.content,'#17191c');ctx.applyInterfaceStyle('classic');assert.equal(meta.content,'#15171b');
 listeners.storage({key:'interfaceStyle',newValue:'photo'});assert(root.contains('photo-ui'));assert.equal(control.value,'photo');assert.equal(saved.get('interfaceStyle'),'classic','cross-tab sync must not echo a storage write');
 listeners.storage({key:'other',newValue:'classic'});assert(root.contains('photo-ui'));
 blocked=true;ctx.applyInterfaceStyle('photo');assert(root.contains('photo-ui'));assert.equal(notices,1,'blocked preference storage still permits switching in this tab');
