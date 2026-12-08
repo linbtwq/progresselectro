@@ -129,10 +129,10 @@
                     </button>
                     <button type="button" class="numeric-toggle" id="numericToggle" aria-label="Цифрова клавіатура" aria-pressed="false">123</button>
                   </div>
-                  <label class="search-field-control" id="goodsSearchFieldControl" title="Шукати: усюди">
+                  <button type="button" class="search-field-control" id="goodsSearchFieldControl" title="Шукати: усюди" aria-label="Шукати: усюди" aria-haspopup="dialog" aria-controls="goodsSearchFieldDialog" aria-expanded="false">
                     <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--surface)"/><circle cx="15" cy="17" r="3" fill="var(--surface)"/></svg>
-                    <select id="goodsSearchField" aria-label="Поле пошуку"><option value="all">Усюди</option><option value="name">Назва</option><option value="code">Код</option><option value="barcode">Штрихкод (повний)</option></select>
-                  </label>
+                  </button>
+                  <input type="hidden" id="goodsSearchField" value="all">
                   <button type="button" class="workspace-action" id="scanBtn" aria-label="Сканувати штрихкод" aria-haspopup="dialog">
                     <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M7 9v6m3-7v8m4-8v8m3-7v6"/></svg>
                     Сканувати

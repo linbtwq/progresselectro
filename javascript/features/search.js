@@ -17,10 +17,54 @@ function setGoodsSearchField(field, persist=true) {
     const placeholders={all:'Назва, код або штрихкод',name:'Назва товару',code:'Код або його частина',barcode:'Повний штрихкод'};
     const select=document.getElementById('goodsSearchField'),control=document.getElementById('goodsSearchFieldControl');
     if(select)select.value=_goodsSearchField;
-    if(control){control.dataset.filtered=String(_goodsSearchField!=='all');control.title='Шукати: '+labels[_goodsSearchField];}
+    if(control){control.dataset.filtered=String(_goodsSearchField!=='all');control.title='Шукати: '+labels[_goodsSearchField];control.setAttribute('aria-label',control.title);}
     const input=document.getElementById('goodsSearch');
     if(input){input.placeholder=placeholders[_goodsSearchField];input.setAttribute('aria-label',placeholders[_goodsSearchField]);}
     if(persist)try{localStorage.setItem('catalogSearchField',_goodsSearchField);}catch{}
+}
+
+function initGoodsSearchFieldMenu() {
+    const control=document.getElementById('goodsSearchFieldControl');
+    if(!control || document.getElementById('goodsSearchFieldDialog'))return;
+    const dialog=document.createElement('dialog');
+    dialog.id='goodsSearchFieldDialog';dialog.className='search-field-dialog';
+    dialog.setAttribute('aria-labelledby','goodsSearchFieldTitle');
+    const options=[
+        ['all','Усюди','Назва, код або штрихкод','<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>'],
+        ['name','Назва','Слова та фрагменти назви','<path d="M4 6h16M4 12h12M4 18h8"/>'],
+        ['code','Код','Код товару або його частина','<path d="m9 4-2 16M17 4l-2 16M4 9h16M3 15h16"/>'],
+        ['barcode','Штрихкод','Повний код зі сканера чи етикетки','<path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M7 8v8m3-8v8m4-8v8m3-8v8"/>']
+    ];
+    dialog.innerHTML='<div class="search-field-heading"><div><h2 id="goodsSearchFieldTitle">Шукати за</h2><p>Оберіть поле пошуку</p></div><button type="button" class="search-field-close" aria-label="Закрити">×</button></div><div class="search-field-options" role="menu" aria-label="Поле пошуку">'+options.map(([value,title,description,icon])=>
+        '<button type="button" class="search-field-option" role="menuitemradio" aria-checked="false" tabindex="-1" data-field="'+value+'"><span class="search-field-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icon+'</svg></span><span class="search-field-copy"><strong>'+title+'</strong><small>'+description+'</small></span><svg class="search-field-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>'
+    ).join('')+'</div>';
+    document.body.append(dialog);
+    const rows=Array.from(dialog.querySelectorAll('[data-field]'));
+    const position=()=>{
+        const rect=control.getBoundingClientRect();
+        dialog.style.setProperty('--field-menu-top',Math.max(12,Math.min(rect.bottom+8,window.innerHeight-dialog.offsetHeight-12))+'px');
+        dialog.style.setProperty('--field-menu-right',Math.max(12,Math.min(window.innerWidth-rect.right,window.innerWidth-dialog.offsetWidth-12))+'px');
+    };
+    control.addEventListener('click',()=>{
+        rows.forEach(row=>{const selected=row.dataset.field===_goodsSearchField;row.setAttribute('aria-checked',String(selected));row.tabIndex=selected?0:-1;});
+        dialog.showModal();position();control.setAttribute('aria-expanded','true');
+        rows.find(row=>row.dataset.field===_goodsSearchField).focus({preventScroll:true});
+    });
+    dialog.querySelector('.search-field-close').addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('click',event=>{
+        const row=event.target.closest('[data-field]');
+        if(row){const changed=row.dataset.field!==_goodsSearchField;setGoodsSearchField(row.dataset.field);dialog.close();if(changed)runGoodsSearch(document.getElementById('goodsSearch')?.value.trim()||'');return;}
+        const rect=dialog.getBoundingClientRect();
+        if(event.target===dialog && (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom))dialog.close();
+    });
+    dialog.addEventListener('keydown',event=>{
+        if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+        event.preventDefault();const index=rows.indexOf(document.activeElement);
+        const next=event.key==='Home'?0:event.key==='End'?rows.length-1:(index+(event.key==='ArrowDown'?1:rows.length-1))%rows.length;
+        rows.forEach((row,i)=>row.tabIndex=i===next?0:-1);rows[next].focus();
+    });
+    dialog.addEventListener('close',()=>{control.setAttribute('aria-expanded','false');control.focus({preventScroll:true});});
+    window.addEventListener('resize',()=>{if(dialog.open)position();});
 }
 
 // отбор по полю не смешивает название, код и дополнительные штрихкоды
@@ -412,10 +456,9 @@ function initGoodsSearch() {
     const clearBtn = document.getElementById('searchClear');
     const numericBtn = document.getElementById('numericToggle');
     const scanBtn = document.getElementById('scanBtn');
-    const fieldSelect=document.getElementById('goodsSearchField');
     let savedField='all';try{savedField=localStorage.getItem('catalogSearchField');}catch{}
     setGoodsSearchField(savedField,false);
-    fieldSelect?.addEventListener('change',()=>{setGoodsSearchField(fieldSelect.value);runGoodsSearch(input?.value.trim()||'');});
+    initGoodsSearchFieldMenu();
     if (typeof updateMainOrderCount === 'function') updateMainOrderCount();
 
     if (input) {
