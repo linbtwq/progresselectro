@@ -42,7 +42,7 @@ function totalStockQuantity(locations) {
 }
 
 // строит карточку с единой иерархией названия, цены и остатков
-function goodsCardHtml(item, idx, query = '', ordered = 0) {
+function goodsCardHtml(item, idx, query = '', ordered = 0, field = 'all') {
     const code = escapeHtml(item.code || '');
     const name = highlightText(item.name || '—', query);
     const price = Number(item.price) || 0;
@@ -57,7 +57,7 @@ function goodsCardHtml(item, idx, query = '', ordered = 0) {
             <span class="goods-description">
                 <span class="goods-title">${name}</span>
                 ${code ? `<span class="goods-code">${code}</span>` : ''}
-                ${query ? `<span class="goods-match">${goodsMatchReason(item,query)}</span>` : ''}
+                ${query ? `<span class="goods-match">${goodsMatchReason(item,query,field)}</span>` : ''}
                 ${goodsStockHtml(item)}
                 <span class="goods-stock draft-quantity"${ordered ? '' : ' hidden'}>${ordered ? 'У замовленні: ' + fmt(ordered) : ''}</span>
             </span>
@@ -67,7 +67,10 @@ function goodsCardHtml(item, idx, query = '', ordered = 0) {
     `;
 }
 
-function goodsMatchReason(item,query) {
+function goodsMatchReason(item,query,field='all') {
+    if(field==='name')return 'Збіг у назві';
+    if(field==='code')return 'Знайдено за кодом';
+    if(field==='barcode')return 'Знайдено за штрихкодом';
     const text=String(query).trim().toLowerCase();
     if(String(item.code).toLowerCase().includes(text))return 'Знайдено за кодом';
     if([item.barcode,...(item.barcodes||[])].some(code=>String(code||'').toLowerCase().includes(text)))return 'Знайдено за штрихкодом';

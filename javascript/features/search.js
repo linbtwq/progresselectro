@@ -8,6 +8,37 @@ let _goodsResults = [];
 let _goodsShown = 0;
 let _goodsQuery = '';
 let _goodsTruncated = false;
+let _goodsSearchField = 'all';
+let _goodsResultField = 'all';
+function validGoodsSearchField(field) {return ['name','code','barcode'].includes(field) ? field : 'all';}
+function setGoodsSearchField(field, persist=true) {
+    _goodsSearchField=validGoodsSearchField(field);
+    const labels={all:'Усюди',name:'Назва',code:'Код',barcode:'Штрихкод (повний)'};
+    const placeholders={all:'Назва, код або штрихкод',name:'Назва товару',code:'Код або його частина',barcode:'Повний штрихкод'};
+    const select=document.getElementById('goodsSearchField'),control=document.getElementById('goodsSearchFieldControl');
+    if(select)select.value=_goodsSearchField;
+    if(control){control.dataset.filtered=String(_goodsSearchField!=='all');control.title='Шукати: '+labels[_goodsSearchField];}
+    const input=document.getElementById('goodsSearch');
+    if(input){input.placeholder=placeholders[_goodsSearchField];input.setAttribute('aria-label',placeholders[_goodsSearchField]);}
+    if(persist)try{localStorage.setItem('catalogSearchField',_goodsSearchField);}catch{}
+}
+
+// отбор по полю не смешивает название, код и дополнительные штрихкоды
+function filterGoodsSearchField(items, query, field) {
+    field=validGoodsSearchField(field);if(field==='all')return items;
+    const value=String(query).normalize('NFKC').trim().toLowerCase();
+    if(field==='code')return items.filter(item=>String(item.code ?? item.Code ?? '').toLowerCase().includes(value));
+    if(field==='barcode')return items.filter(item=>[item.barcode ?? item.Barcode,...(item.barcodes||[])].some(code=>String(code??'').trim()===String(query).trim()));
+    const find=text=>{
+        const tokens=normalizeGoodsQuery(text).split(/\s+/).filter(Boolean);
+        return items.filter(item=>{
+            const source=String(item.name ?? item.Name ?? ''),cached=goodsSearchText.get(item)||{};
+            if(cached.nameSource!==source){cached.nameSource=source;cached.nameText=normalizeGoodsQuery(source);goodsSearchText.set(item,cached);}
+            return tokens.every(token=>cached.nameText.includes(token));
+        });
+    };
+    const result=find(query);return result.length ? result : find(switchGoodsKeyboard(query));
+}
 function cancelGoodsSearch() {
     const results = document.getElementById('resultsContainer');
     if (results?.dataset) delete results.dataset.scanSelection;
@@ -23,7 +54,7 @@ function showMoreGoods() {
     const end = Math.min(_goodsShown + GOODS_PAGE_LIMIT, _goodsResults.length);
     const ordered = typeof shipmentDraftQuantities === 'function' ? shipmentDraftQuantities() : new Map();
     const page = _goodsResults.slice(_goodsShown, end);
-    container.insertAdjacentHTML('beforeend', page.map((item, i) => goodsCardHtml(item, i, _goodsQuery, ordered.get(item.code))).join(''));
+    container.insertAdjacentHTML('beforeend', page.map((item, i) => goodsCardHtml(item, i, _goodsQuery, ordered.get(item.code), _goodsResultField)).join(''));
     if (container.dataset.renderKey?.endsWith(':loc')) refreshVisibleGoodsPrices(page, container);
     _goodsShown = end;
     if (end === _goodsResults.length && !_goodsTruncated) container.insertAdjacentHTML('beforeend', goodsListEndHtml());
@@ -100,7 +131,12 @@ function switchGoodsKeyboard(value) {
 }
 
 const goodsSearchText = new WeakMap();
-function localSearchGoods(query) {
+function localSearchGoods(query, field = _goodsSearchField) {
+    field=validGoodsSearchField(field);
+    if(field!=='all') {
+        const result=filterGoodsSearchField(goodsData,query,field),exact=String(query).trim();
+        return field==='code' ? result.sort((a,b)=>Number(String(b.code)===exact)-Number(String(a.code)===exact)) : result;
+    }
     const find = text => {
         const tokens = normalizeGoodsQuery(text).split(/\s+/).filter(Boolean);
         return goodsData.filter(item => {
@@ -219,8 +255,8 @@ async function runGoodsSearch(query) {
     // Включаем компактный режим (прячем иконку)
     appWrapper.classList.add('has-results');
 
-    if (/^\d{8,}$/.test(query)) {
-        searchGoodsByBarcode(query);
+    if (_goodsSearchField==='barcode' || (_goodsSearchField==='all' && /^\d{8,}$/.test(query))) {
+        searchGoodsByBarcode(query,{barcodeOnly:_goodsSearchField==='barcode',keepInput:_goodsSearchField==='barcode'});
         return;
     }
 
@@ -253,11 +289,12 @@ async function runGoodsSearch(query) {
     }
     if (seq !== _searchSeq) return;
     // ошибки отображения не маскируются под сетевой сбой
-    renderGoodsResults(result.items, query, true, result.truncated);
-    if (result.truncated) resultsContainer.insertAdjacentHTML('beforeend', '<p class="search-note">Показано перші ' + result.items.length + ' товарів. Уточніть пошук.</p>');
+    const filtered=filterGoodsSearchField(result.items,query,_goodsSearchField);
+    renderGoodsResults(filtered, query, true, result.truncated);
+    if (result.truncated) resultsContainer.insertAdjacentHTML('beforeend', '<p class="search-note">'+(_goodsSearchField==='all' ? 'Показано перші ' + result.items.length + ' товарів.' : '1С повернула лише першу частину результатів. Відбір застосовано до отриманих товарів.')+' Уточніть пошук.</p>');
 }
 
-async function searchGoodsByBarcode(barcode) {
+async function searchGoodsByBarcode(barcode, {barcodeOnly=false,keepInput=false} = {}) {
     cancelGoodsSearch();
     const seq = _searchSeq;
     _searchAbort = new AbortController();
@@ -267,7 +304,7 @@ async function searchGoodsByBarcode(barcode) {
     const input = document.getElementById('goodsSearch');
     const appWrapper = document.getElementById('appWrapper');
     
-    if (input) {
+    if (input && !keepInput) {
         input.value = '';
         const cb = document.getElementById('searchClear');
         if (cb) cb.hidden = true;
@@ -286,15 +323,15 @@ async function searchGoodsByBarcode(barcode) {
     buildGoodsIndex();
     const matches = goodsByBarcode.get(clean);
     const byCode = goodsByCode.get(clean);
-    const local = matches?.length ? matches : byCode ? [byCode] : [];
+    const local = matches?.length ? matches : !barcodeOnly && byCode ? [byCode] : [];
     if (local.length) {
-        renderGoodsResults(local, clean, false);
+        renderGoodsResults(local, clean, false, false, matches?.length ? 'barcode' : 'code');
         return _goodsResults;
     }
 
     if (!navigator.onLine) {
-        if (typeof catalogSavedAt !== 'undefined' && catalogSavedAt) renderGoodsResults([], clean, false);
-        else renderCachedGoodsSearch(clean, 'Повний каталог ще не збережено.');
+        if (typeof catalogSavedAt !== 'undefined' && catalogSavedAt) renderGoodsResults([], clean, false, false, 'barcode');
+        else renderCachedGoodsSearch(clean, 'Повний каталог ще не збережено.',barcodeOnly ? 'barcode' : 'all');
         return;
     }
     if (resultsContainer) resultsContainer.innerHTML = goodsSkeletonHtml();
@@ -309,7 +346,7 @@ async function searchGoodsByBarcode(barcode) {
             showToast(`Не знайдено: ${clean}`, true);
             return;
         }
-        renderGoodsResults(items, clean, true);
+        renderGoodsResults(items, clean, true, false, 'barcode');
         showToast(`Знайдено: ${items[0].name || 'товар'}`, false);
         return _goodsResults;
     } catch (err) {
@@ -319,7 +356,8 @@ async function searchGoodsByBarcode(barcode) {
     }
 }
 
-function renderGoodsResults(items, query, fromServer, truncated = false) {
+function renderGoodsResults(items, query, fromServer, truncated = false, field = _goodsSearchField) {
+    _goodsResultField=validGoodsSearchField(field);
     _goodsQuery = query || '';
     _goodsTruncated = truncated;
     const container = document.getElementById('resultsContainer');
@@ -338,7 +376,7 @@ function renderGoodsResults(items, query, fromServer, truncated = false) {
     _goodsShown = Math.min(GOODS_PAGE_LIMIT, items.length);
     if (!items.length) {
         container.innerHTML = resultCountHtml(0) + emptyStateHtml(
-            query ? `Немає збігів для «${query}». Спробуйте іншу назву або код.` : 'Спробуйте іншу назву, код або штрихкод',
+            fromServer && truncated && field!=='all' ? 'Серед отриманих від 1С товарів збігів немає. Уточніть запит: відповідь сервера обмежена.' : query ? `Немає збігів для «${query}». Спробуйте іншу назву або код.` : 'Спробуйте іншу назву, код або штрихкод',
             '36px 20px', 'search'
         );
         return;
@@ -348,7 +386,7 @@ function renderGoodsResults(items, query, fromServer, truncated = false) {
     const remaining = items.length - shown.length;
 
     const ordered = typeof shipmentDraftQuantities === 'function' ? shipmentDraftQuantities() : new Map();
-    let html = resultCountHtml(items.length, truncated) + shown.map((it, i) => goodsCardHtml(it, i, _goodsQuery, ordered.get(it.code))).join('');
+    let html = resultCountHtml(items.length, truncated) + shown.map((it, i) => goodsCardHtml(it, i, _goodsQuery, ordered.get(it.code), _goodsResultField)).join('');
 
     if (remaining > 0) {
         html += `
@@ -374,6 +412,10 @@ function initGoodsSearch() {
     const clearBtn = document.getElementById('searchClear');
     const numericBtn = document.getElementById('numericToggle');
     const scanBtn = document.getElementById('scanBtn');
+    const fieldSelect=document.getElementById('goodsSearchField');
+    let savedField='all';try{savedField=localStorage.getItem('catalogSearchField');}catch{}
+    setGoodsSearchField(savedField,false);
+    fieldSelect?.addEventListener('change',()=>{setGoodsSearchField(fieldSelect.value);runGoodsSearch(input?.value.trim()||'');});
     if (typeof updateMainOrderCount === 'function') updateMainOrderCount();
 
     if (input) {
@@ -384,8 +426,7 @@ function initGoodsSearch() {
             clearTimeout(_searchTimer);
             const q = input.value.trim();
             if (!q) return;
-            if (/^\d{8,}$/.test(q)) searchGoodsByBarcode(q);
-            else runGoodsSearch(q);
+            runGoodsSearch(q);
         });
     }
 
@@ -420,7 +461,8 @@ function initGoodsSearch() {
 function resultCountHtml(count, truncated = false) {
     const tail = count % 100;
     const word = tail >= 11 && tail <= 14 ? 'товарів' : count % 10 === 1 ? 'товар' : count % 10 >= 2 && count % 10 <= 4 ? 'товари' : 'товарів';
-    return '<div class="results-summary" role="status"><span>Знайдено</span><b>' + fmt(count) + (truncated ? '+' : '') + ' ' + word + '</b></div>';
+    const scope={name:'За назвою',code:'За кодом',barcode:'За штрихкодом'}[_goodsResultField] || 'Знайдено';
+    return '<div class="results-summary" role="status"><span>'+scope+'</span><b>' + fmt(count) + (truncated ? '+' : '') + ' ' + word + '</b></div>';
 }
 
 // завершает только полностью показанную выдачу, без обещания полноты при ограничении сервера
@@ -438,9 +480,9 @@ function goodsSkeletonHtml(layout = 'goods') {
 }
 
 // показывает источник данных внутри выдачи без повторяющихся всплывающих уведомлений
-function renderCachedGoodsSearch(query, message) {
+function renderCachedGoodsSearch(query, message, field = _goodsSearchField) {
     const container = document.getElementById('resultsContainer');
-    renderGoodsResults(localSearchGoods(query), query, false, true);
+    renderGoodsResults(localSearchGoods(query,field), query, false, true,field);
     if (!_goodsResults.length) container.innerHTML = emptyStateHtml('У збережених товарах немає збігів. Повний пошук зараз недоступний.', '36px 20px', 'search');
     container.insertAdjacentHTML('afterbegin', '<p class="search-source-note" role="status">' + escapeHtml(message) + '</p>');
 }
