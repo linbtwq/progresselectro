@@ -40,9 +40,9 @@ function context(extra = {}) {
     load.resolve({ok:true,json:async()=>[{code:'old',name:'old'}]}); await loading;
     assert.equal(c.goodsData.length,0); assert.equal(saves,0);
     const camera=deferred(); let stopped=0,plays=0;
-    const overlay={classList:{contains:()=>false,add(){},remove(){}}};
+    const overlay={classList:{contains:()=>false,add(){},remove(){},toggle(){}},querySelector:selector=>selector==='.scanner-box' ? {setAttribute(){},removeAttribute(){}} : null};
     const video={pause(){},play(){plays++;return Promise.resolve();}};
-    const sc=context({document:{getElementById:id=>id==='scannerVideo'?video:overlay,addEventListener(){}},window:{BarcodeDetector:class {}},navigator:{mediaDevices:{getUserMedia:()=>camera.promise}}});
+    const sc=context({document:{getElementById:id=>id==='scannerVideo'?video:overlay,body:{appendChild(){}},addEventListener(){}},window:{BarcodeDetector:class {}},navigator:{mediaDevices:{getUserMedia:()=>camera.promise}}});
     sc.read('javascript/scanner.js');
     const opening=sc.openBarcodeScanner(); sc.closeBarcodeScanner();
     camera.resolve({getTracks:()=>[{stop(){stopped++;}}]}); await opening;

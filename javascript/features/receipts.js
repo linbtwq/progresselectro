@@ -218,6 +218,8 @@ async function openReceipt(id, discard = false, {refresh = false} = {}) {
 function renderReceiptDocument() {
     const data=receiptState.data;
     if (!data) return;
+    if(typeof closeReceiptPosition==='function')closeReceiptPosition();
+    receiptState.view='all';
     const doc=data.document;
     document.getElementById('receiptNumber').textContent='№ '+doc.number;
     document.getElementById('receiptSupplier').textContent=doc.supplier || 'Постачальник не вказаний';
@@ -230,13 +232,13 @@ function renderReceiptLines() {
     const data=receiptState.data;
     if (!data) return;
     const query=document.getElementById('receiptLineSearch').value.trim().toLowerCase();
-    const matches=data.lines.filter(row=>[row.name,row.code,row.variant,...row.barcodes].join(' ').toLowerCase().includes(query));
+    const matches=data.lines.filter(row=>[row.name,row.code,row.variant,...row.barcodes].join(' ').toLowerCase().includes(query) && (typeof receiptLineVisible!=='function' || receiptLineVisible(row)));
     document.getElementById('receiptLines').innerHTML=matches.slice(0,receiptState.shown).map(row=>{
         const value=data.readonly ? String(row.quantity) : Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : '0';
-        return `<article class="incoming-line" data-receipt-line="${row.line}"><button type="button" class="receipt-product-open" data-receipt-product="${row.line}" aria-haspopup="dialog"><strong>${escapeHtml(row.name)}</strong><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><small>${escapeHtml([row.code,row.variant,row.unit].filter(Boolean).join(' · '))}</small>
-            <div class="receipt-quantities"><span>По накладній<br><b>${fmt(row.expected)} ${escapeHtml(row.unit || '')}</b></span><label>Отримали, ${escapeHtml(row.unit || 'од.')}<input type="text" inputmode="decimal" autocomplete="off" maxlength="16" data-receipt-quantity="${row.line}" aria-label="Фактична кількість: ${escapeHtml(row.name)}" value="${escapeHtml(value)}" ${data.readonly ? 'disabled' : ''}></label></div>
-            <small data-receipt-difference="${row.line}" role="status"></small>${!data.readonly && !receiptReviewed(row) ? `<button type="button" class="receipt-zero" data-receipt-zero="${row.line}">Підтвердити отримання 0 ${escapeHtml(row.unit||'')}</button>` : ''}</article>`;
-    }).join('') || '<p class="workspace-note">Товарів не знайдено</p>';
+        return `<article class="incoming-line receiving-row" data-receipt-line="${row.line}"><button type="button" class="receipt-product-open" data-receipt-product="${row.line}" aria-label="Перевірити: ${escapeHtml(row.name)}"><span class="receiving-thumb">${typeof receiptThumbnailHtml==='function' ? receiptThumbnailHtml(row) : ''}</span><span class="receiving-row-name"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml([row.code ? 'Код: '+row.code : '',row.variant,row.unit].filter(Boolean).join(' · '))}</small></span></button>
+            <b class="receiving-expected" aria-label="Очікується">${fmt(row.expected)}</b><label class="receiving-actual"><span class="sr-only">Фактична кількість, ${escapeHtml(row.unit || 'од.')}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="16" data-receipt-quantity="${row.line}" aria-label="Фактична кількість: ${escapeHtml(row.name)}" value="${escapeHtml(value)}" ${data.readonly ? 'disabled' : ''}></label><b class="receiving-delta" data-receipt-delta="${row.line}" aria-label="Розбіжність">—</b>
+            <small data-receipt-difference="${row.line}" role="status"></small>${!data.readonly && !receiptReviewed(row) ? `<button type="button" class="receipt-zero" data-receipt-zero="${row.line}">Підтвердити 0 ${escapeHtml(row.unit||'')}</button>` : ''}</article>`;
+    }).join('') || `<p class="receipt-empty workspace-note">${!query && receiptState.view==='pending' ? 'Усі позиції перевірено' : !query && receiptState.view==='difference' ? 'Розбіжностей немає' : !query && receiptState.view==='checked' ? 'Ще немає перевірених позицій' : 'Товарів не знайдено'}</p>`;
     document.getElementById('receiptLinesMore').hidden=matches.length <= receiptState.shown;
     updateReceiptSummary();
 }
@@ -289,6 +291,7 @@ function updateReceiptSummary() {
         }
     }
     const count=data.lines.length;
+    if(typeof updateReceiptCounters==='function')updateReceiptCounters({count,reviewed,differences});
     document.getElementById('receiptSave').hidden=data.readonly;
     document.getElementById('receiptCheckProgress').hidden=data.readonly;
     if(data.readonly){
@@ -365,6 +368,8 @@ function initReceipts() {
     document.getElementById('receiptList').addEventListener('click',event=>{const button=event.target.closest('[data-receipt]');if(button)openReceipt(button.dataset.receipt);});
     document.getElementById('receiptBack').addEventListener('click',()=>{
         if(receiptState.saving || receiptState.review)return;
+        if(typeof receiptPositionActive==='function' && receiptPositionActive()){leaveReceiptPosition('list');return;}
+        if(typeof closeReceiptPosition==='function')closeReceiptPosition();
         receiptState.data=null; ++receiptDocSeq; receiptDocAbort?.abort();
         document.getElementById('receiptsTitle').hidden=false;
         document.getElementById('receiptDocument').hidden=true;document.getElementById('receiptListSection').hidden=false;receiptMessage('');
@@ -395,9 +400,10 @@ function initReceipts() {
         }
         if(event.target.closest('input,label'))return;
         const row=event.target.closest('[data-receipt-line]');
-        if(row)openReceiptProduct(Number(row.dataset.receiptLine),row.querySelector('[data-receipt-product]'));
+        if(row){const line=Number(row.dataset.receiptLine);if(typeof openReceiptPosition==='function')openReceiptPosition(line);else openReceiptProduct(line,row.querySelector('[data-receipt-product]'));}
     });
     document.getElementById('receiptScan').addEventListener('click',startReceiptScanning);
     initReceiptScanner();
+    if(typeof initReceiptPosition==='function')initReceiptPosition();
     document.getElementById('receiptSave').addEventListener('click',submitReceipt);
 }

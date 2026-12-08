@@ -2,6 +2,7 @@
 @import url('./css/ui.css');
 @import url('./css/modals.css');
 @import url('./css/mobile.css');
+@import url('./css/receiving.css');
 
 /* базовые правила и общая композиция приложения */
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }

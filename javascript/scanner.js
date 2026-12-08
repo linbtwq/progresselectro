@@ -94,6 +94,7 @@ function resolveBarcodeDetectorClass() {
 let lastBatchBarcode = '';
 let emptyScanFrames = 0;
 let scannerResultHandler = null;
+let scannerCloseHandler = null;
 let scannerContinuous = false;
 let scannerLastAcceptedAt = 0;
 
@@ -113,6 +114,7 @@ async function openBarcodeScanner(continueBatch = false, onResult = null, option
     // защита от двойного клика
     if (overlay && overlay.classList.contains('active')) return;
     scannerResultHandler = onResult;
+    scannerCloseHandler = options.onClose || null;
     scannerContinuous = options.continuous === true;
     if (continueBatch !== true) lastBatchBarcode = '';
     emptyScanFrames = 0;
@@ -143,6 +145,13 @@ async function openBarcodeScanner(continueBatch = false, onResult = null, option
         });
     }
 
+    // в приёмке камера находится прямо под карточкой текущего товара
+    const inline=!!options.mount;
+    overlay.classList.toggle('scanner-inline',inline);
+    (options.mount || document.body).appendChild(overlay);
+    const box=overlay.querySelector('.scanner-box');
+    box.setAttribute('role',inline ? 'region' : 'dialog');
+    if(inline)box.removeAttribute('aria-modal');else box.setAttribute('aria-modal','true');
     const session = ++_scanSession;
     const oldResult=overlay.querySelector?.('#receiptCameraResult');
     if(oldResult)oldResult.remove();
@@ -331,6 +340,7 @@ function initScannerControls(stream, session) {
 }
 
 function closeBarcodeScanner() {
+    const onClose=scannerCloseHandler;scannerCloseHandler=null;
     scannerResultHandler = null;
     scannerContinuous = false;
     ++_scanSession;
@@ -351,6 +361,7 @@ function closeBarcodeScanner() {
 
     const overlay = document.getElementById('barcodeScannerOverlay');
     if (overlay) overlay.classList.remove('active');
+    if(onClose)onClose();
 }
 
 // ============================================================

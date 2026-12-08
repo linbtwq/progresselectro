@@ -32,7 +32,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 // ============================================================
 
 function getTopModal() {
-    const modals = document.querySelectorAll('.modal-overlay.active')
+    const modals = document.querySelectorAll('.modal-overlay.active:not(.scanner-inline)')
     if (!modals.length) return null
 
     let top = null

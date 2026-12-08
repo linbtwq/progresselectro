@@ -34,14 +34,20 @@ function stopReceiptScanning() {
     document.getElementById('receiptScanOverlay')?.classList.remove('active');
     document.getElementById('receiptsPage').inert=false;
     if(active)closeBarcodeScanner();
+    if(typeof closeReceiptPosition==='function')closeReceiptPosition(false);
 }
 function startReceiptScanning() {
     if(!currentUser || !receiptState.data || receiptState.data.readonly || receiptState.saving || receiptState.review || receiptState.conflict)return;
+    if(typeof openReceiptPosition==='function'){
+        const row=receiptState.data.lines.find(row=>!receiptReviewed(row)) || receiptState.data.lines[0];
+        if(row){openReceiptPosition(row.line);startReceiptPositionCamera();}return;
+    }
     receiptScanFlow={user:currentUser,data:receiptState.data,history:[],sequence:0};
     resumeReceiptCamera(false);
 }
 async function resumeReceiptCamera(continuing=true) {
     if(!receiptScanActive())return;
+    if(typeof receiptPositionActive==='function' && receiptPositionActive()){closeReceiptScanChoice();startReceiptPositionCamera();return;}
     closeReceiptScanChoice();
     await openBarcodeScanner(continuing,handleReceiptScan,{continuous:true});
     if(receiptScanActive() && receiptScanFlow.lastText)showReceiptCameraResult(receiptScanFlow.lastText);
@@ -81,9 +87,12 @@ function undoReceiptScan() {
 }
 async function handleReceiptScan(code) {
     if(!receiptScanActive())return;
+    // ручной ввод нового кода отменяет незавершённый поиск предыдущего
+    receiptScanFlow.lookup?.abort();
+    ++receiptScanFlow.sequence;
     let matches=receiptScanMatches(receiptScanFlow.data,code);
     if(matches.length){if(matches.length===1)acceptReceiptScannedRow(matches[0],code);else showReceiptScanChoice(code,matches,false);return;}
-    const flow=receiptScanFlow,sequence=++flow.sequence;
+    const flow=receiptScanFlow,sequence=flow.sequence;
     closeBarcodeScanner();
     showReceiptCatalogNotice(code,'Шукаємо товар у каталозі…','lookup');
     flow.lookup?.abort();flow.lookup=new AbortController();
@@ -107,9 +116,11 @@ async function handleReceiptScan(code) {
 }
 function acceptReceiptScannedRow(row,code) {
     if(!receiptScanActive())return;
+    if(typeof receiptPositionActive==='function' && receiptPositionActive()){receiptPositionScanned(row,code);return;}
     showReceiptScanQuantity(row,code);
 }
 function showReceiptCatalogNotice(code,message,mode) {
+    if(typeof receiptPositionActive==='function' && receiptPositionActive()){showReceiptPositionNotice(code,message,mode);return;}
     receiptScanStep={code,mode,busy:false};
     document.getElementById('receiptScanTitle').textContent=mode==='outside' ? 'Товар відсутній у накладній' : 'Перевірка каталогу';
     document.getElementById('receiptScanDescription').textContent=message;
@@ -119,7 +130,8 @@ function showReceiptCatalogNotice(code,message,mode) {
     document.getElementById('receiptScanContinue').hidden=false;
     openReceiptScanChoice();
 }
-function showReceiptScanChoice(code,matches,unknown) {
+function showReceiptScanChoice(code,matches,unknown,selecting=false) {
+    if(unknown && !selecting && typeof receiptPositionActive==='function' && receiptPositionActive()){showReceiptPositionNotice(code,'Цей штрихкод не знайдено в каталозі.','unknown');return;}
     closeBarcodeScanner();
     receiptScanStep={code,matches,unknown,mode:'select',selected:null,busy:false};
     document.getElementById('receiptScanTitle').textContent=unknown ? 'Новий штрихкод' : 'Оберіть товар';
@@ -147,6 +159,9 @@ function chooseReceiptScanRow(line) {
     if(!receiptScanActive() || receiptScanStep?.busy)return;
     const row=receiptScanFlow.data.lines.find(item=>item.line===line);if(!row)return;
     const {code,unknown}=receiptScanStep;
+    if(unknown && typeof receiptPositionActive==='function' && receiptPositionActive() && receiptPositionState.line!==line){
+        openReceiptPosition(line);receiptScanStep={code,unknown,busy:false};
+    }
     if(unknown) {
         receiptScanStep.selected=row;receiptScanStep.mode='barcode';
         document.getElementById('receiptScanTitle').textContent='Додати додатковий код?';
@@ -156,7 +171,7 @@ function chooseReceiptScanRow(line) {
         document.getElementById('receiptScanContinue').hidden=true;
     } else {
         closeReceiptScanChoice();acceptReceiptScannedRow(row,code);
-        if(!receiptScanStep)resumeReceiptCamera();
+        if(!receiptScanStep && !(typeof receiptPositionActive==='function' && receiptPositionActive()))resumeReceiptCamera();
     }
 }
 function showReceiptScanQuantity(row,code) {
@@ -209,7 +224,7 @@ async function submitReceiptScanChoice() {
         saveReceiptCache(flow.data,flow.user).catch(()=>{});
         step.busy=false;closeReceiptScanChoice();
         acceptReceiptScannedRow(row,step.code);
-        if(!receiptScanStep)resumeReceiptCamera();
+        if(!receiptScanStep && !(typeof receiptPositionActive==='function' && receiptPositionActive()))resumeReceiptCamera();
     } catch(failure) {if(receiptScanFlow===flow && receiptScanStep===step)error.textContent=failure.message || 'Немає підтвердження з 1С. Код не зараховано; повторіть перевірку.';}
     finally {step.busy=false;if(receiptScanStep===step)document.getElementById('receiptScanApply').disabled=false;else if(receiptScanStep?.mode==='quantity')updateReceiptScanTotal();}
 }

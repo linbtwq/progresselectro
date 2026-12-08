@@ -177,14 +177,23 @@
                     <div id="receiptList"></div><button type="button" id="receiptListMore" class="action-btn btn-secondary" hidden>Показати ще</button>
                 </div>
                 <div id="receiptDocument" hidden>
-                    <div class="workspace-actions"><button type="button" id="receiptBack">← До списку</button><button type="button" id="receiptReload">Оновити</button></div>
-                    <h2 id="receiptNumber"></h2><p id="receiptSupplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
+                    <header class="receiving-header"><button type="button" id="receiptBack" aria-label="До накладних">←</button><span class="receiving-header-title"><strong>Приймання товару</strong><span id="receiptNumber"></span></span><button type="button" id="receiptReload">Оновити</button></header>
+                    <div id="receiptOverview">
+                    <p id="receiptSupplier" class="receiving-supplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
                     <p id="receiptAcceptanceState" class="workspace-note receipt-accepted-label" role="status"></p>
                     <p id="receiptReadonly" class="receipt-error" hidden>На підставі вже створено приход. Кількості можна змінити тільки в 1С.</p>
+                    <div class="receiving-summary" id="receiptCounters" aria-label="Стан перевірки товарів">
+                        <button type="button" data-receipt-view="all" aria-pressed="true"><span>Позицій</span><b id="receiptCountAll">0</b></button>
+                        <button type="button" data-receipt-view="checked" aria-pressed="false"><span>Перевірено</span><b id="receiptCountChecked">0</b></button>
+                        <button type="button" data-receipt-view="difference" aria-pressed="false"><span>Розбіжності</span><b id="receiptCountDifference">0</b></button>
+                        <button type="button" data-receipt-view="pending" aria-pressed="false"><span>Не перевірено</span><b id="receiptCountPending">0</b></button>
+                    </div>
                     <button type="button" id="receiptScan" class="action-btn receipt-scan-button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 7v10m3-10v10m4-10v10m3-10v10"/></svg>Сканувати приймання</button>
                     <div class="receipt-search"><input type="search" id="receiptLineSearch" placeholder="Знайти товар у накладній" aria-label="Знайти товар у накладній"></div>
-                    <p id="receiptProgress" class="workspace-note"></p><progress id="receiptCheckProgress" class="receipt-check-progress" max="1" value="0" aria-label="Перевірені позиції"></progress><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
+                    <p id="receiptProgress" class="workspace-note"></p><progress id="receiptCheckProgress" class="receipt-check-progress" max="1" value="0" aria-label="Перевірені позиції"></progress><div class="receiving-table-heading" aria-hidden="true"><span>Товар</span><span>Очік.</span><span>Факт.</span><span>Різн.</span></div><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
                     <div class="receipt-save"><button type="button" id="receiptSave" class="action-btn" disabled>Зберегти в 1С</button></div>
+                    </div>
+                    <section id="receiptPosition" aria-label="Перевірка позиції накладної" hidden></section>
                 </div>
             </div>
         </section>
@@ -265,6 +274,7 @@
     <script src="javascript/features/receipt-cache.js"></script>
     <script src="javascript/features/receipts.js"></script>
     <script src="javascript/features/receipt-scanner.js"></script>
+    <script src="javascript/features/receipt-position.js"></script>
     <script src="javascript/shipment.js"></script>
     <script src="javascript/features/recentSearches.js"></script>
     <script src="javascript/features/search.js"></script>
