@@ -54,9 +54,10 @@ try {
 } finally { $zip.Dispose() }
 
 $template = Normalize-Source ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Module.bsl')))
+# учитываем также 0.7.36 и вручную сверенный вариант пользователя; неизвестные правки по-прежнему не затираем
 $knownHashes = @{
-    'ПриемкаСписок' = @('ffaf7d39d450436fe222e228f129c84f7a7b5dfdcda6442b97a65964afa035ba', 'a2dca271744b225805b1e3fcf2363299da5e17867066cbe93bfa06e0185f6434')
-    'ПриемкаДанные' = @('b819d07a853910ca4b658b30ab4d8013f772533b019fd51809060ebf103383b6', '9e541d47e9d4afb535a2cede29e54f114ef15d54bd1a532ec5559f087454f51e', 'c1c2322db5dc294e0205b6df3c37251952b4c0ea1af9cbd0156e312fed115007')
+    'ПриемкаСписок' = @('ffaf7d39d450436fe222e228f129c84f7a7b5dfdcda6442b97a65964afa035ba', 'a2dca271744b225805b1e3fcf2363299da5e17867066cbe93bfa06e0185f6434', 'f1a17ee89daf254c1cb9c1345e8f652ccaf87e374f700097439cad0c6b1cbe03', '21f0b898c9376c07721e499fce4b991e439a41b94079124aa0e5774ad7220feb')
+    'ПриемкаДанные' = @('b819d07a853910ca4b658b30ab4d8013f772533b019fd51809060ebf103383b6', '9e541d47e9d4afb535a2cede29e54f114ef15d54bd1a532ec5559f087454f51e', 'c1c2322db5dc294e0205b6df3c37251952b4c0ea1af9cbd0156e312fed115007', 'bce60bc4f2e927c71f158e68c0aeb2e43d9757d108bb0a9e35b0af82dab99798', '7ff553fc04ddcd7587d94c6dd1a039bb9ca6392af55d26dda6d5044c945efd2a')
     'ПриемкаСохранить' = @('c25dcb0057f70a7173a1606a9272c375375367b6e704cdfc9ad6a9ee910a852b', 'dd46cb2e45b2e7630e7247950d1cd15f7fa418e0d0f1e077db85081d969aa09b', '085d782cb052c103cb838ee0358e3dbca48083ff6db9e5b6261b3f99fb1cc37a')
 }
 foreach ($name in $knownHashes.Keys) {
