@@ -69,6 +69,7 @@ function closeTopModal() {
 
     // задел под будущие модалки
     if (m.id === 'settingsMenu') closeSettingsPanel()
+    else if (m.id === 'appUpdateOverlay') closeAppUpdatePanel()
     else if (m.id === 'quantityKeyboardOverlay') closeQuantityKeyboard()
     else if (m.id === 'barcodeScannerOverlay') closeBarcodeScanner()
     else if (m.id === 'receiptScanOverlay') closeReceiptScanChoice()

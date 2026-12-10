@@ -50,10 +50,12 @@ jobs:
           npm ci
           npm run sync
           cd android
-          bash ./gradlew --no-daemon -PapkVersionCode="$version_code" :app:assembleDebug
+          bash ./gradlew --no-daemon -PapkVersionCode="$version_code" :app:testDebugUnitTest :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/ProgresElectro.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ProgresElectro.apk" > "$RUNNER_TEMP/apk-certificate.txt"
           grep -Fx 'Signer #1 certificate SHA-256 digest: 2e1c582df2da752da084045f21456fddc8d34a3dc5ca08909e0fb68fd87d2ec2' "$RUNNER_TEMP/apk-certificate.txt"
+          cd ..
+          node ./build-update-info.cjs "$RUNNER_TEMP/ProgresElectro.apk" "$version_code" "$RUNNER_TEMP"
       - name: Publish update
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,5 +64,6 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists"
           else
-            gh release create "$tag" "$RUNNER_TEMP/ProgresElectro.apk" --target "$GITHUB_SHA" --title "Прогрес Електро · $tag" --generate-notes --latest
+            version=$(node -p 'JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/update-info.json","utf8")).versionName')
+            gh release create "$tag" "$RUNNER_TEMP/ProgresElectro.apk" "$RUNNER_TEMP/update-info.json" --target "$GITHUB_SHA" --title "Прогрес Електро $version" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
           fi

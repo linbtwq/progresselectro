@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {build}=require('../android-app/build-update-info.cjs');
+const work=path.resolve('android-app/dist/update-info-test');fs.mkdirSync(work,{recursive:true});
+const apk=path.join(work,'fixture.apk'),bytes=Buffer.from('test bytes for update digest');fs.writeFileSync(apk,bytes);
+const metadata=build(apk,102,work);
+assert.equal(metadata.versionName,'0.7.46');assert.equal(metadata.size,bytes.length);assert.equal(metadata.sha256,crypto.createHash('sha256').update(bytes).digest('hex'));
+assert(metadata.history.some(entry=>entry.version==='0.7.44'));assert(metadata.history.some(entry=>entry.version==='0.7.45'));
+assert(fs.readFileSync(path.join(work,'release-notes.md'),'utf8').includes(metadata.history.find(entry=>entry.version==='0.7.46').changes[0]));
+assert.throws(()=>build(apk,0,work));
+console.log('PASS: release metadata contains APK digest, size, manual notes and previous version history');
