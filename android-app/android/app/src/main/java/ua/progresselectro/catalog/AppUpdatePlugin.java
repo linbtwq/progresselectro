@@ -87,7 +87,7 @@ public class AppUpdatePlugin extends Plugin {
     @PluginMethod public void download(PluginCall call) {
         worker.execute(() -> {
             try {
-                long version=newerVersion(call), size=call.getLong("size",0L);
+                long version=newerVersion(call), size=UpdateRules.integerValue(call.getData().opt("size"));
                 String digest=call.getString("sha256","").toLowerCase(java.util.Locale.ROOT);
                 UpdateRules.checkDownload(version,BuildConfig.VERSION_CODE,digest,size);
                 JSObject existing=state(); String status=existing.getString("status","idle");
@@ -152,7 +152,7 @@ public class AppUpdatePlugin extends Plugin {
         JSObject result=new JSObject(); result.put("message","Натисніть «Встановити», щоб повторити"); notifyListeners("installError",result);
     }
     private long newerVersion(PluginCall call) throws Exception {
-        long version=call.getLong("versionCode",0L);
+        long version=UpdateRules.integerValue(call.getData().opt("versionCode"));
         if (version<=BuildConfig.VERSION_CODE || version>Integer.MAX_VALUE) throw new Exception("Некоректна версія оновлення");
         return version;
     }

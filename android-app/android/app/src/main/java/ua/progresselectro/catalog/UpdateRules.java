@@ -6,6 +6,12 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 
 final class UpdateRules {
+    // Android JSON represents ordinary JS integers as Integer, larger ones as Long.
+    static long integerValue(Object value) throws Exception {
+        if (!(value instanceof Integer) && !(value instanceof Long))
+            throw new Exception("Некоректні числові дані оновлення");
+        return ((Number)value).longValue();
+    }
     static String releaseUrl(long version,String name) {
         return "https://github.com/linbtwq/progresselectro/releases/download/android-"+version+"/"+name;
     }

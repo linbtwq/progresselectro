@@ -7,6 +7,20 @@ import java.net.URI;
 import java.security.MessageDigest;
 
 public class UpdateRulesTest {
+    @Test public void readsIntegerAndLongBridgeNumbers() throws Exception {
+        // The real release's version and size both fit Integer; PluginCall.getLong returns its default for them.
+        long version = UpdateRules.integerValue(Integer.valueOf(1796888871));
+        long size = UpdateRules.integerValue(Integer.valueOf(4531913));
+        assertEquals(1796888871L, version);
+        assertEquals(4531913L, size);
+        UpdateRules.checkDownload(version, 1796886779L, "a".repeat(64), size);
+        assertEquals(version, UpdateRules.integerValue(Long.valueOf(version)));
+        assertEquals(size, UpdateRules.integerValue(Long.valueOf(size)));
+        assertThrows(Exception.class, () -> UpdateRules.integerValue(null));
+        assertThrows(Exception.class, () -> UpdateRules.integerValue("1796888871"));
+        assertThrows(Exception.class, () -> UpdateRules.integerValue(1796888871.5));
+        assertThrows(Exception.class, () -> UpdateRules.integerValue(Double.NaN));
+    }
     @Test public void rejectsChangedHostsAndHttp() throws Exception {
         UpdateRules.checkUrl(new URI("https://github.com/linbtwq/progresselectro"));
         UpdateRules.checkUrl(new URI("https://release-assets.githubusercontent.com/file"));
