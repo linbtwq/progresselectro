@@ -91,6 +91,13 @@ const vm = require('node:vm');
     await ctx.loadGoodsData({manual:true,silent:true});
     assert.deepEqual(Array.from(ctx.goodsData, product => product.code), ['1']);
     assert.equal(data.get('catalog:v1:a').items.length, 1);
+    // архивный товар, исчезнувший из серверных порций, не остаётся в офлайн-поиске и индексе штрихкодов
+    navigator.onLine = false;
+    ctx.emptyStateHtml = () => 'Немає товару';
+    await ctx.searchGoodsByBarcode('87654321');
+    assert.equal(vm.runInContext('_goodsResults.length',ctx),0);
+    assert.equal(ctx.localSearchGoods('Кабель 2').length,0);
+    navigator.onLine = true;
     // переход со старого журнала без удаления сохраненного каталога
     const stored = data.get('catalog:v1:a');
     stored.sync = {epoch:'old', revision:12};

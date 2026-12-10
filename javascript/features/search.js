@@ -10,6 +10,11 @@ let _goodsQuery = '';
 let _goodsTruncated = false;
 let _goodsSearchField = 'all';
 let _goodsResultField = 'all';
+const goodsNameOrder = new Intl.Collator('uk', {sensitivity:'base'});
+function compareGoodsByName(left, right) {
+    return goodsNameOrder.compare(String(left.name || '').trim(), String(right.name || '').trim()) ||
+        goodsNameOrder.compare(String(left.code || ''), String(right.code || ''));
+}
 function validGoodsSearchField(field) {return ['name','code','barcode'].includes(field) ? field : 'all';}
 function setGoodsSearchField(field, persist=true) {
     _goodsSearchField=validGoodsSearchField(field);
@@ -407,7 +412,7 @@ function renderGoodsResults(items, query, fromServer, truncated = false, field =
     const container = document.getElementById('resultsContainer');
     if (!container) return;
 
-    _goodsResults = items.map(normalizeGoods).filter(item => item.type !== 'folder');
+    _goodsResults = items.map(normalizeGoods).filter(item => item.type !== 'folder').sort(compareGoodsByName);
     if (_goodsResults.length && query) rememberRecentSearch(query);
     if (fromServer && currentUser && !(typeof catalogSavedAt !== 'undefined' && catalogSavedAt)) {
         // сохраняем найденные товары отдельно от папок для поиска без сети
