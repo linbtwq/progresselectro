@@ -1,0 +1,24 @@
+{
+  "ПриемкаДанные": [
+    {
+      "before": "0cc7109e487b1b9aa03fee23e7c5d1a128873e5d4312b4161652c30af2f61668",
+      "after": "4a1869fcc98aa78af82a6dd6def7bdab8726385242983f65243611f249533d87"
+    },
+    {
+      "before": "7ff553fc04ddcd7587d94c6dd1a039bb9ca6392af55d26dda6d5044c945efd2a",
+      "after": "3b19ecfa8cb555253783cfef5d57a7c611ae9d9121d497ea70388a70466f0cad"
+    }
+  ],
+  "ПриемкаСохранить": [
+    {
+      "before": "085d782cb052c103cb838ee0358e3dbca48083ff6db9e5b6261b3f99fb1cc37a",
+      "after": "0bbdc84425d049e36240cc54818a87384f0bfc18d60214ad9caf7aca7c926aea"
+    }
+  ],
+  "ПриемкаВерсия": [
+    {
+      "before": "203a1ea01fde08638f5c2f80700148cd48368c6ba26090152a5140532d2e9082",
+      "after": "8dd037301a1bc6c9bcb03ace1d68e5a424ae4e741e73ab8936047e9aac0cda7f"
+    }
+  ]
+}

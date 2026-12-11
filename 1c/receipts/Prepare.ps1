@@ -60,6 +60,10 @@ $knownHashes = @{
     'ПриемкаДанные' = @('b819d07a853910ca4b658b30ab4d8013f772533b019fd51809060ebf103383b6', '9e541d47e9d4afb535a2cede29e54f114ef15d54bd1a532ec5559f087454f51e', 'c1c2322db5dc294e0205b6df3c37251952b4c0ea1af9cbd0156e312fed115007', 'bce60bc4f2e927c71f158e68c0aeb2e43d9757d108bb0a9e35b0af82dab99798', '7ff553fc04ddcd7587d94c6dd1a039bb9ca6392af55d26dda6d5044c945efd2a')
     'ПриемкаСохранить' = @('c25dcb0057f70a7173a1606a9272c375375367b6e704cdfc9ad6a9ee910a852b', 'dd46cb2e45b2e7630e7247950d1cd15f7fa418e0d0f1e077db85081d969aa09b', '085d782cb052c103cb838ee0358e3dbca48083ff6db9e5b6261b3f99fb1cc37a')
 }
+$quantityHashes = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'previous-quantity-hashes.json') -Raw | ConvertFrom-Json
+foreach ($property in $quantityHashes.PSObject.Properties) {
+    $knownHashes[$property.Name] = @($knownHashes[$property.Name]) + @($property.Value | ForEach-Object { $_.before; $_.after })
+}
 foreach ($name in $knownHashes.Keys) {
     $old = Get-Handler $http $name
     $new = (Get-Handler $template $name).Value

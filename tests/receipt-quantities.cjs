@@ -1,0 +1,25 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {prepare,handler,clean}=require('../1c/receipts/prepare-quantities.cjs');
+const previous=fs.readFileSync('tests/fixtures/receipt-quantities-before.bsl','utf8');
+const extra='\nФункция ДоработкаШефа()\n    Возврат "Сохранить мой код";\nКонецФункции\n';
+const updated=prepare('\uFEFF'+(previous+extra).replace(/\n/g,'\r\n'));
+const canonical=clean(fs.readFileSync('1c/Module.bsl','utf8'));
+for(const name of ['ПриемкаВерсия','ПриемкаДанные','ПриемкаСохранить'])assert.equal(handler(updated,name)[0],handler(canonical,name)[0]);
+assert.equal(handler(updated,'ДоработкаШефа')[0],handler(extra,'ДоработкаШефа')[0]);
+assert.equal(prepare(updated),updated,'running preparation twice does not repeat edits');
+assert.throws(()=>prepare(previous.replace('Начата = Ложь;','Начата = Истина;')),/неизвестные изменения/);
+assert.throws(()=>prepare(previous+'\n'+handler(previous,'ПриемкаДанные')[0]),/Неоднозначная/);
+const read=handler(updated,'ПриемкаДанные')[0],write=handler(updated,'ПриемкаСохранить')[0];
+assert.match(read,/Позиция\.КоличествоПоДаннымПоставщика, Позиция\.Количество, Штрихкоды\)/);
+assert.doesNotMatch(read,/ЕстьДанныеПоставщика/,'supplier zero stays zero instead of falling back to actual quantity');
+assert.doesNotMatch(write,/Позиция\.(КоличествоПоДаннымПоставщика|СуммаПоставщика)\s*=/,'receiving never overwrites supplier data');
+assert.match(write,/Позиция\.Количество = Число\(Изменение\.quantity\)/);
+assert.match(write,/Данные\.complete И Данные\.lines\.Количество\(\) <> Объект\.Состав\.Количество\(\)/);
+assert.match(write,/Объект\.Принят = Данные\.complete/);
+assert.match(handler(updated,'ПриемкаВерсия')[0],/supplier-quantities-v1/,'old cache and drafts are checked against the changed expectation rule');
+// Preserve the user's accepted-or-finalized rule inside the allowed older handler.
+const custom=previous.replace('Документ.Вставить("accepted", Объект.Принят);\n    Документ.Вставить("has_receipt", ЕстьПриход);','Документ.Вставить("accepted", Объект.Принят Или ЕстьПриход);');
+const customUpdated=prepare(custom+extra);
+assert.match(handler(customUpdated,'ПриемкаДанные')[0],/"accepted", Объект\.Принят Или ЕстьПриход/);
+assert.equal(handler(customUpdated,'ДоработкаШефа')[0],handler(extra,'ДоработкаШефа')[0]);
+console.log('PASS: strict supplier expected counts including zero, fact-only writes, full acceptance gate, cache revision, preserved custom rules, repeatable preparation and rejection of unknown changes');

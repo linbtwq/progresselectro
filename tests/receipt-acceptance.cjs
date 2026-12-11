@@ -46,5 +46,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert.equal(ctx.receiptMatchesAcceptance(closed.document,'0'),false);assert.equal(ctx.receiptMatchesAcceptance(closed.document,'1'),true);
  await ctx.saveReceiptCache(closed,user,true);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'0'})).length,0);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'1'})).length,1);
  ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').hidden,false,'opening an editable document restores controls');
- console.log('PASS: partial save remains unaccepted, all-row completion, explicit zero, cancellation, repeated call, new-device accepted counts, conflict retention, completion of older saves, missing flag rejection, filtered caches');
+ // Supplier expected quantity is independent from the confirmed factual count.
+ drafts.clear();mode='ok';server={...server,revision:'supplier-count',readonly:false,document:{...server.document,accepted:false,acceptance_status:false,has_receipt:false},lines:[{...server.lines[0],expected:10,quantity:5},server.lines[1]]};
+ ctx.restoreReceiptDraft(structuredClone(server),user);assert.equal(ctx.receiptReceived(server.lines[0]),0);
+ vm.runInContext('receiptState.values={1:"8",2:"3"}',ctx);await ctx.submitReceipt();
+ assert.equal(payload.lines[0].quantity,8);assert.equal(payload.complete,true);assert.equal(server.document.accepted,true);
+ assert.equal(server.lines[0].expected,10,'supplier quantity remains 10 after receiving 8');assert.equal(server.lines[0].quantity,8);
+ ctx.restoreReceiptDraft(structuredClone(server),user);assert.equal(ctx.receiptReceived(server.lines[0]),8,'accepted receipt restores fact, independently of supplier expectation');
+ drafts.clear();server={...server,revision:'supplier-zero',document:{...server.document,accepted:false,acceptance_status:false},lines:[{...server.lines[0],expected:0,quantity:5},server.lines[1]]};
+ ctx.restoreReceiptDraft(structuredClone(server),user);vm.runInContext('receiptState.values={1:"2",2:"3"}',ctx);await ctx.submitReceipt();assert.equal(server.lines[0].expected,0);assert.equal(server.lines[0].quantity,2);
+ console.log('PASS: partial save remains unaccepted, all-row completion, explicit zero, supplier 10 / actual 8, supplier zero, cancellation, repeated call, new-device accepted counts, conflict retention, completion of older saves, missing flag rejection, filtered caches');
 })().catch(error=>{console.error(error);process.exitCode=1;});
