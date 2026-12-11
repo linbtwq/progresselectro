@@ -1,24 +1,46 @@
 {
   "ПриемкаДанные": [
     {
+      "before": "4a1869fcc98aa78af82a6dd6def7bdab8726385242983f65243611f249533d87",
+      "after": "886dc6b4c384ffa1b908067e978bdefbc94c49a05713c2f2499f060af2722aa8"
+    },
+    {
       "before": "0cc7109e487b1b9aa03fee23e7c5d1a128873e5d4312b4161652c30af2f61668",
-      "after": "4a1869fcc98aa78af82a6dd6def7bdab8726385242983f65243611f249533d87"
+      "after": "886dc6b4c384ffa1b908067e978bdefbc94c49a05713c2f2499f060af2722aa8"
     },
     {
       "before": "7ff553fc04ddcd7587d94c6dd1a039bb9ca6392af55d26dda6d5044c945efd2a",
-      "after": "3b19ecfa8cb555253783cfef5d57a7c611ae9d9121d497ea70388a70466f0cad"
+      "after": "e3f128a2f92ead2dcdd52380ac6417dbdd06ce5fd27354cd2262d77292c8aebb"
+    },
+    {
+      "before": "3b19ecfa8cb555253783cfef5d57a7c611ae9d9121d497ea70388a70466f0cad",
+      "after": "e3f128a2f92ead2dcdd52380ac6417dbdd06ce5fd27354cd2262d77292c8aebb"
     }
   ],
   "ПриемкаСохранить": [
     {
+      "before": "0bbdc84425d049e36240cc54818a87384f0bfc18d60214ad9caf7aca7c926aea",
+      "after": "3907ab4d815a6847a6702cf971534b973a776cc11cf7db3d191a519e0c0bc935"
+    },
+    {
       "before": "085d782cb052c103cb838ee0358e3dbca48083ff6db9e5b6261b3f99fb1cc37a",
-      "after": "0bbdc84425d049e36240cc54818a87384f0bfc18d60214ad9caf7aca7c926aea"
+      "after": "3907ab4d815a6847a6702cf971534b973a776cc11cf7db3d191a519e0c0bc935"
     }
   ],
   "ПриемкаВерсия": [
     {
+      "before": "8dd037301a1bc6c9bcb03ace1d68e5a424ae4e741e73ab8936047e9aac0cda7f",
+      "after": "8dd037301a1bc6c9bcb03ace1d68e5a424ae4e741e73ab8936047e9aac0cda7f"
+    },
+    {
       "before": "203a1ea01fde08638f5c2f80700148cd48368c6ba26090152a5140532d2e9082",
       "after": "8dd037301a1bc6c9bcb03ace1d68e5a424ae4e741e73ab8936047e9aac0cda7f"
+    }
+  ],
+  "ЗаписатьШтрихкодТовара": [
+    {
+      "before": "57fd23362efac2a14762df86a413da42d13f70d83ce0850d2eac3767f4c37df6",
+      "after": "658ac172f5eb0c06cec0d8f78d78e7cfad1a164d1f2daa166c87696f487d85af"
     }
   ]
 }

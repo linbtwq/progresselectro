@@ -8,11 +8,14 @@ function handler(source,name){
     return matches[0];
 }
 function transform(source,name){
-    if(name==='ПриемкаДанные')return source
-        .replace('    ЕстьДанныеПоставщика = Объект.Состав.Итог("КоличествоПоДаннымПоставщика") <> 0;\n','')
-        .replace('?(ЕстьДанныеПоставщика, Позиция.КоличествоПоДаннымПоставщика, Позиция.Количество)','Позиция.КоличествоПоДаннымПоставщика');
-    if(name==='ПриемкаСохранить')return source.replace(/            Если Объект\.Состав\.Итог\("КоличествоПоДаннымПоставщика"\) = 0 Тогда\n[\s\S]*?            КонецЕсли;\n/, '');
-    return source.replace('    Снимок = Новый Массив;\n','    Снимок = Новый Массив;\n    Снимок.Добавить("supplier-quantities-v1");\n');
+    if(name==='ПриемкаДанные'){
+        let result=source.replace('    ЕстьДанныеПоставщика = Объект.Состав.Итог("КоличествоПоДаннымПоставщика") <> 0;\n','')
+            .replace('?(ЕстьДанныеПоставщика, Позиция.КоличествоПоДаннымПоставщика, Позиция.Количество)','Позиция.КоличествоПоДаннымПоставщика')
+            .replace('Строки, ЕстьПриход);','Строки, ЕстьПриход Или Объект.Принят);');
+        if(!result.includes('Документ.Вставить("has_receipt",'))result=result.replace(/    Документ\.Вставить\("accepted",[^\n]+;/,'$&\n    Документ.Вставить("has_receipt", ЕстьПриход);');
+        return result;
+    }
+    return handler(clean(fs.readFileSync(path.join(__dirname,'../Module.bsl'),'utf8')),name)[0];
 }
 function prepare(input){
     let source=clean(input);

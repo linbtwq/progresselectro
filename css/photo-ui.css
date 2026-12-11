@@ -276,3 +276,4 @@
     .photo-ui .goods-details, .photo-ui .modal-box { border-radius:18px; }
     .photo-ui .results-container .goods-card { padding:12px; }
 }
+.photo-ui .receiving-actual input:disabled { background:var(--surface-2); color:var(--text); opacity:1; cursor:default; }

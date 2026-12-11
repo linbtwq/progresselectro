@@ -20,6 +20,8 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
     const cancel = form.querySelector('[data-barcode-cancel]');
     const status = section.querySelector('[role="status"]');
     const add=section.querySelector('[data-barcode-add]');
+    const readonly=options.readonly===true;
+    if(readonly){form.hidden=true;if(add)add.hidden=true;}
     let selected = null;
     let records = (item.barcodes?.length ? item.barcodes : [item.barcode]).filter(Boolean).map(barcode => ({barcode}));
     const active = () => dialog.open && currentUser === user;
@@ -33,9 +35,10 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
             edit.type = 'button';
             edit.className = 'barcode-edit';
             edit.textContent = 'Змінити';
+            edit.hidden = readonly;
             edit.disabled = !record.id || save.disabled;
             edit.addEventListener('click', () => {
-                if (save.disabled) return;
+                if (readonly || save.disabled) return;
                 selected = record;
                 form.hidden=false;
                 input.value = record.barcode;
@@ -61,7 +64,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
         form.hidden=true;
     };
     cancel.addEventListener('click', reset);
-    add?.addEventListener('click',()=>{if(save.disabled)return;reset();form.hidden=false;cancel.hidden=false;input.focus();});
+    add?.addEventListener('click',()=>{if(readonly || save.disabled)return;reset();form.hidden=false;cancel.hidden=false;input.focus();});
     const read = async () => {
         save.disabled = true;
         status.textContent = 'Завантажуємо штрихкоди…';
@@ -83,7 +86,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
     };
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (save.disabled || !active()) return;
+        if (readonly || save.disabled || !active()) return;
         const barcode = input.value.trim();
         if (!/^[0-9A-Za-z .$/+%_-]{1,30}$/.test(barcode)) {
             status.textContent = 'Введіть штрихкод до 30 символів латиницею або цифрами';

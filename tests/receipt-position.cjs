@@ -52,6 +52,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     const opening=ctx.startReceiptPositionCamera();run('receiptPositionState={user:currentUser,data:testData,line:2,mode:"scanning"}');
     const beforeClose=cameraClosed;release();await opening;assert.equal(cameraClosed,beforeClose,'late camera response cannot stop the next position camera');
     reset();run('receiptState.data.readonly=true');const beforePosted=posted;await ctx.confirmReceiptPosition();assert.equal(posted,beforePosted);
+    reset();run('receiptState.data.readonly=false;receiptState.data.document.accepted=true');await ctx.confirmReceiptPosition();assert.equal(posted,beforePosted,'accepted flag alone blocks scanner quantity changes');assert.equal(ctx.receiptPositionCanScan(),false);
     let detections=0,handled=0,scheduled=0,allowed=false,finishDetection;
     const camera=vm.createContext({console,navigator:{},setTimeout:()=>++scheduled,clearTimeout(){},document:{addEventListener(){},getElementById:id=>id==='scannerVideo'?{paused:false,ended:false,readyState:4}:{classList:{contains:()=>true}}}});
     vm.runInContext(fs.readFileSync('javascript/scanner.js','utf8'),camera);

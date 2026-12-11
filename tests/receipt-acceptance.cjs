@@ -24,17 +24,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  await ctx.submitReceipt();assert.equal(payload.complete,true);assert.equal(payload.lines.length,2,'completion includes previously acknowledged rows for server verification');assert.equal(payload.lines[0].quantity,0,'explicit zero is part of completion');assert.equal(server.document.accepted,true);assert.equal(element('receiptSave').disabled,true);
  await ctx.submitReceipt();assert.equal(posts,2,'completed receipt cannot be silently resubmitted');
  drafts.clear();ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(ctx.receiptReceived(server.lines[0]),0);assert.equal(ctx.receiptReceived(server.lines[1]),3);assert.equal(vm.runInContext('receiptState.data.lines.filter(receiptReviewed).length',ctx),2,'a new device recognizes the server flag');assert.equal(element('receiptSave').disabled,true);
- vm.runInContext('receiptState.values[2]="4"',ctx);ctx.updateReceiptSummary();assert.match(element('receiptAcceptanceState').textContent,/незбережені/);mode='conflict';await ctx.submitReceipt();assert.equal(JSON.parse(drafts.get('receiptDraft:employee:receipt')).status,'pending');assert.equal(vm.runInContext('receiptState.conflict',ctx),true);
+ const lockedPosts=posts;vm.runInContext('receiptState.values[2]="4"',ctx);ctx.updateReceiptSummary();assert.match(element('receiptAcceptanceState').textContent,/тільки перегляд/);assert.equal(ctx.receiptReceived(server.lines[1]),3);assert.equal(ctx.receiptPending(server.lines[1]),false);await ctx.submitReceipt();assert.equal(posts,lockedPosts,'accepted document cannot be modified even when an old local draft has different quantities');assert.equal(element('receiptSave').hidden,true);
  // quantities acknowledged by an older version can be completed without changing them again
  drafts.clear();server={...server,revision:'older-client',document:{...server.document,accepted:false}};
  drafts.set('receiptDraft:employee:receipt',JSON.stringify({revision:server.revision,status:'saved',values:{1:'0',2:'3'}}));ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').disabled,false);
  mode='missing-flag';await ctx.submitReceipt();assert.equal(element('receiptSave').disabled,false,'missing server flag must not be treated as completed');assert.match(element('receiptMessage').textContent,/не підтвердила стан/);
  mode='ok';await ctx.submitReceipt();assert.equal(server.document.accepted,true);assert.equal(element('receiptSave').disabled,true);
- // a flag set by a previous version can receive the gray status without changing quantities
+ // Accepted documents from an older server are closed even without the new status or readonly flag.
  drafts.clear();server={...server,revision:'flag-without-status',document:{...server.document,accepted:true,acceptance_status:false}};
- ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').disabled,false);assert.equal(ctx.receiptReceived(server.lines[1]),3);
- mode='missing-status';await ctx.submitReceipt();assert.equal(element('receiptSave').disabled,false);assert.match(element('receiptMessage').textContent,/не підтвердила статус/);
- mode='ok';await ctx.submitReceipt();assert.equal(server.document.acceptance_status,true);assert.equal(element('receiptSave').disabled,true);
+ drafts.set('receiptDraft:employee:receipt',JSON.stringify({revision:server.revision,status:'pending',values:{1:'99',2:'99'}}));
+ ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').disabled,true);assert.equal(ctx.receiptReceived(server.lines[1]),3);assert.equal(vm.runInContext('receiptState.values[2]',ctx),'3');
+ const oldAcceptedPosts=posts;await ctx.submitReceipt();assert.equal(posts,oldAcceptedPosts);assert.equal(server.document.acceptance_status,false,'fixing an accepted document status also belongs in 1C');
  const params={from:'20261201',to:'20261231',q:'',accepted:'0'};await ctx.saveReceiptListCache(user,params,[{...server.document,accepted:false}],null);await ctx.updateReceiptListCache(user,server.document);assert.equal((await ctx.loadReceiptListCache(user,params)).items.length,0,'accepted receipt leaves the pending cache');assert.equal(await ctx.loadReceiptListCache(user,{...params,accepted:'1'}),null,'filter caches are isolated');
  await ctx.saveReceiptCache(server,user,true);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'1'})).length,0,'missing dates cannot bypass a date filter');
  // a finalized stock receipt is closed independently of the acceptance flag
@@ -45,7 +45,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const beforeClosed=posts;await ctx.submitReceipt();assert.equal(posts,beforeClosed,'closed documents never POST');
  assert.equal(ctx.receiptMatchesAcceptance(closed.document,'0'),false);assert.equal(ctx.receiptMatchesAcceptance(closed.document,'1'),true);
  await ctx.saveReceiptCache(closed,user,true);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'0'})).length,0);assert.equal((await ctx.receiptCachedList(user,{...params,accepted:'1'})).length,1);
- ctx.restoreReceiptDraft(structuredClone(server),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').hidden,false,'opening an editable document restores controls');
+ ctx.restoreReceiptDraft(structuredClone({...server,document:{...server.document,accepted:false}}),user);ctx.updateReceiptSummary();assert.equal(element('receiptSave').hidden,false,'opening an editable document restores controls');
  // Supplier expected quantity is independent from the confirmed factual count.
  drafts.clear();mode='ok';server={...server,revision:'supplier-count',readonly:false,document:{...server.document,accepted:false,acceptance_status:false,has_receipt:false},lines:[{...server.lines[0],expected:10,quantity:5},server.lines[1]]};
  ctx.restoreReceiptDraft(structuredClone(server),user);assert.equal(ctx.receiptReceived(server.lines[0]),0);

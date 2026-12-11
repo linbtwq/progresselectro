@@ -3,7 +3,7 @@ let receiptScanFlow=null, receiptScanStep=null;
 const emptyReceiptVariant=id=>!id || id==='00000000-0000-0000-0000-000000000000';
 function receiptScanActive() {
     return receiptScanFlow && currentUser===receiptScanFlow.user && receiptState.data===receiptScanFlow.data &&
-        !receiptScanFlow.data.readonly && !receiptState.saving && !receiptState.review && !document.getElementById('receiptsPage').hidden;
+        !receiptReadOnly(receiptScanFlow.data) && !receiptState.saving && !receiptState.review && !document.getElementById('receiptsPage').hidden;
 }
 function receiptBarcodeVariantMatches(row,code) {
     const mappings=(row.scan_codes||[]).filter(record=>record.barcode===code);
@@ -37,7 +37,7 @@ function stopReceiptScanning() {
     if(typeof closeReceiptPosition==='function')closeReceiptPosition(false);
 }
 function startReceiptScanning() {
-    if(!currentUser || !receiptState.data || receiptState.data.readonly || receiptState.saving || receiptState.review || receiptState.conflict)return;
+    if(!currentUser || !receiptState.data || receiptReadOnly() || receiptState.saving || receiptState.review || receiptState.conflict)return;
     if(typeof openReceiptPosition==='function'){
         const row=receiptState.data.lines.find(row=>!receiptReviewed(row)) || receiptState.data.lines[0];
         if(row)openReceiptPosition(row.line);return;

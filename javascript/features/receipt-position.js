@@ -7,7 +7,7 @@ function receiptPositionRow() {
     return receiptPositionActive() ? receiptState.data.lines.find(row=>row.line===receiptPositionState.line) : null;
 }
 function receiptLineVisible(row) {
-    const checked=receiptState.data.readonly || receiptReviewed(row), quantity=receiptReceived(row);
+    const checked=receiptReadOnly() || receiptReviewed(row), quantity=receiptReceived(row);
     switch(receiptState.view){
         case 'checked':return checked;
         case 'difference':return checked && (quantity===null || quantity!==row.expected);
@@ -23,7 +23,7 @@ function updateReceiptCounters({count,reviewed,differences}) {
     document.querySelectorAll('[data-receipt-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.receiptView===(receiptState.view||'all'))));
     for(const label of document.querySelectorAll('[data-receipt-delta]')){
         const row=receiptState.data.lines.find(row=>row.line===Number(label.dataset.receiptDelta));
-        const value=receiptReceived(row),checked=receiptState.data.readonly || receiptReviewed(row);
+        const value=receiptReceived(row),checked=receiptReadOnly() || receiptReviewed(row);
         const difference=value===null ? null : Number((value-row.expected).toFixed(3));
         label.textContent=!checked || difference===null ? '—' : (difference>0 ? '+' : '')+fmt(difference);
         label.classList.toggle('is-mismatch',checked && difference!==0);
@@ -56,14 +56,14 @@ function openReceiptPosition(line) {
     document.getElementById('receiptPosition').setAttribute('tabindex','-1');
     document.getElementById('receiptPosition').focus({preventScroll:true});
     const viewport=document.querySelector('#receiptsPage .workspace-scroll');if(viewport)viewport.scrollTop=0;
-    if(!data.readonly){
+    if(!receiptReadOnly(data)){
         if(camera){document.getElementById('positionCamera').appendChild(camera);setReceiptPositionMode('scanning');}
         else startReceiptPositionCamera();
     }
 }
 function renderReceiptPosition() {
     const row=receiptPositionRow();if(!row)return;
-    const data=receiptState.data,index=data.lines.indexOf(row),readonly=data.readonly;
+    const data=receiptState.data,index=data.lines.indexOf(row),readonly=receiptReadOnly(data);
     const cached=goodsData.find(item=>item.code===row.code),article=row.article || cached?.article;
     document.getElementById('receiptPosition').innerHTML=`
         <nav class="position-navigation" aria-label="Позиції накладної"><button type="button" data-position-action="previous" aria-label="Попередня позиція" ${index===0 ? 'disabled' : ''}>‹</button><span>Позиція <b>${index+1}</b> з <b>${data.lines.length}</b></span><button type="button" data-position-action="next" aria-label="Наступна позиція" ${index===data.lines.length-1 ? 'disabled' : ''}>›</button></nav>
@@ -82,7 +82,7 @@ function renderReceiptPosition() {
 }
 function refreshReceiptPositionCounts() {
     const row=receiptPositionRow();if(!row)return;
-    const checked=receiptState.data.readonly || receiptReviewed(row),value=receiptReceived(row);
+    const checked=receiptReadOnly() || receiptReviewed(row),value=receiptReceived(row);
     const difference=value===null ? null : Number((value-row.expected).toFixed(3));
     document.getElementById('positionActual').textContent=value===null ? '—' : fmt(value);
     const output=document.getElementById('positionDifference');
@@ -95,8 +95,8 @@ function setReceiptPositionMode(mode,message='') {
     receiptPositionState.mode=mode;
     document.getElementById('receiptPosition').dataset.state=mode;
     const status=document.getElementById('positionStatus');status.dataset.state=mode;
-    status.textContent=message || ({idle:'Перевірте штрихкод або введіть кількість вручну',scanning:'Проскануйте товар',quantity:'✓ Товар знайдено. Введіть кількість!',manual:'Введіть фактичну кількість',wrong:'✕ Відскановано іншу позицію накладної!',unknown:'! Штрихкод у базі не знайдено',outside:'Товар є в каталозі, але відсутній у цій накладній',lookup:'Шукаємо товар у каталозі…',readonly:'Приход уже оформлено · тільки перегляд','lookup-error':'Не вдалося перевірити штрихкод'})[mode];
-    document.getElementById('positionCamera').hidden=receiptState.data.readonly;
+    status.textContent=message || ({idle:'Перевірте штрихкод або введіть кількість вручну',scanning:'Проскануйте товар',quantity:'✓ Товар знайдено. Введіть кількість!',manual:'Введіть фактичну кількість',wrong:'✕ Відскановано іншу позицію накладної!',unknown:'! Штрихкод у базі не знайдено',outside:'Товар є в каталозі, але відсутній у цій накладній',lookup:'Шукаємо товар у каталозі…',readonly:receiptReadOnlyMessage(),'lookup-error':'Не вдалося перевірити штрихкод'})[mode];
+    document.getElementById('positionCamera').hidden=receiptReadOnly();
     document.getElementById('positionCameraFallback').hidden=!!document.getElementById('positionCamera').querySelector('.scanner-inline.active');
     document.getElementById('positionIdle').hidden=!['idle','scanning'].includes(mode);
     document.getElementById('positionQuantityBox').hidden=!['quantity','manual'].includes(mode);
@@ -118,7 +118,7 @@ function receiptPositionCameraClosed() {
     if(receiptPositionState.mode==='scanning')setReceiptPositionMode('idle');
 }
 async function startReceiptPositionCamera() {
-    if(!receiptPositionActive() || receiptState.data.readonly || receiptState.saving || receiptState.review || receiptState.conflict)return;
+    if(!receiptPositionActive() || receiptReadOnly() || receiptState.saving || receiptState.review || receiptState.conflict)return;
     if(receiptPositionState.cameraOpening)return;
     closeReceiptScanChoice();
     if(document.getElementById('positionCamera').querySelector('.scanner-inline.active')){setReceiptPositionMode('scanning');return;}
@@ -142,7 +142,7 @@ function receiptPositionScanned(row,code) {
     beginReceiptPositionQuantity(true);
 }
 function beginReceiptPositionQuantity(scanned=false) {
-    const row=receiptPositionRow();if(!row || receiptState.data.readonly || receiptState.conflict)return;
+    const row=receiptPositionRow();if(!row || receiptReadOnly() || receiptState.conflict)return;
     receiptPositionState.operation=scanned ? 'add' : 'replace';
     setReceiptPositionMode(scanned ? 'quantity' : 'manual');
     document.getElementById('positionQuantityLabel').textContent=(scanned ? 'Додати, ' : 'Фактична кількість, ')+(row.unit||'од.');
@@ -197,7 +197,7 @@ async function leaveReceiptPosition(action) {
     if(line)openReceiptPosition(line);
 }
 async function confirmReceiptPosition() {
-    const row=receiptPositionRow();if(!row || receiptState.data.readonly || receiptState.saving || receiptState.review || receiptState.conflict || receiptScanStep?.busy)return;
+    const row=receiptPositionRow();if(!row || receiptReadOnly() || receiptState.saving || receiptState.review || receiptState.conflict || receiptScanStep?.busy)return;
     if(!['quantity','manual'].includes(receiptPositionState.mode))return;
     const total=receiptPositionTotal(document.getElementById('positionQuantity').value);if(total===null)return;
     try{applyReceiptScanValue(row,total);}catch(error){document.getElementById('positionError').textContent=error.message;return;}
@@ -234,7 +234,7 @@ function initReceiptPosition() {
     screen.addEventListener('submit',event=>{
         if(event.target.id!=='positionCodeForm')return;event.preventDefault();
         const code=document.getElementById('positionBarcode').value.trim();
-        if(code && receiptPositionActive() && !receiptState.data.readonly && !receiptState.conflict)handleReceiptScan(code);
+        if(code && receiptPositionActive() && !receiptReadOnly() && !receiptState.conflict)handleReceiptScan(code);
     });
     screen.addEventListener('input',event=>{if(event.target.id==='positionQuantity')updateReceiptPositionQuantity();});
     screen.addEventListener('keydown',event=>{

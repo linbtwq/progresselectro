@@ -16,6 +16,10 @@ assert.doesNotMatch(write,/Позиция\.(КоличествоПоДанным
 assert.match(write,/Позиция\.Количество = Число\(Изменение\.quantity\)/);
 assert.match(write,/Данные\.complete И Данные\.lines\.Количество\(\) <> Объект\.Состав\.Количество\(\)/);
 assert.match(write,/Объект\.Принят = Данные\.complete/);
+assert.match(read,/Строки, ЕстьПриход Или Объект\.Принят\)/);
+assert.match(write,/Если Объект\.Принят И Не \(ЕстьПризнак И Данные\.complete И УжеСохранено\)/);
+assert(write.indexOf('Если Объект.Принят И Не')<write.indexOf('Позиция.Количество = Число'),'accepted guard runs before any quantity mutation');
+assert.match(handler(updated,'ЗаписатьШтрихкодТовара')[0],/Если НакладнаяПриемки\.Принят Тогда ВызватьИсключение/);
 assert.match(handler(updated,'ПриемкаВерсия')[0],/supplier-quantities-v1/,'old cache and drafts are checked against the changed expectation rule');
 // Preserve the user's accepted-or-finalized rule inside the allowed older handler.
 const custom=previous.replace('Документ.Вставить("accepted", Объект.Принят);\n    Документ.Вставить("has_receipt", ЕстьПриход);','Документ.Вставить("accepted", Объект.Принят Или ЕстьПриход);');
