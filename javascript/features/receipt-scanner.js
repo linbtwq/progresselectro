@@ -210,7 +210,7 @@ async function submitReceiptScanChoice() {
     if(!/^[0-9A-Za-z .$/+%_-]{1,30}$/.test(step.code)){error.textContent='Цей код не підходить для штрихкоду товару: дозволено до 30 символів.';return;}
     step.busy=true;document.getElementById('receiptScanApply').disabled=true;error.textContent='Зберігаємо код у 1С…';
     try {
-        const data=await receiptResponse(await receiptRequest({action:'barcode'},flow.user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:row.code,barcode:step.code,id:'',previous:'',receipt_id:flow.data.document.id,receipt_line:row.line,revision:flow.data.revision})}));
+        const data=await receiptResponse(await receiptRequest({action:'barcode'},flow.user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:row.code,barcode:step.code,id:'',previous:'',receipt_id:flow.data.document.id,receipt_line:row.line,revision:flow.data.revision,receipt_source:receiptSourceType(flow.data)})}));
         if(data?.ok!==true || data.scan_code?.barcode!==step.code || !Array.isArray(data.barcodes))throw new Error('1С не підтвердила новий код. Перевірте зв’язок і версію модуля.');
         if(receiptScanFlow!==flow || receiptScanStep!==step || !receiptScanActive())return;
         for(const item of flow.data.lines.filter(item=>item.product_id===row.product_id)) {

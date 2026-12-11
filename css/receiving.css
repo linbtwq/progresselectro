@@ -149,3 +149,14 @@ body.dark-theme .position-scan, html.dark-theme-boot .position-scan, body.dark-t
     .receiving-row-name strong { font-size:.95rem; }
     .receiving-summary { max-width:560px; }
 }
+.receipt-recents { grid-column:1 / -1; margin:10px 0 14px; }
+.receipt-recents-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.receipt-recents-heading button { min-height:44px; padding:4px 10px; border:0; background:transparent; color:var(--text-muted); font:inherit; font-size:.8rem; }
+.receipt-recents h2 { margin:0 0 10px; font-size:.95rem; color:var(--text-heading); }
+.receipt-recents #receiptRecentList { display:grid; gap:7px; }
+.receipt-recent { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:64px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); text-align:left; }
+.receipt-recent > span:first-child { display:grid; gap:4px; min-width:0; }
+.receipt-recent strong { font-size:.85rem; overflow-wrap:anywhere; }
+.receipt-recent small { font-size:.74rem; color:var(--text-muted); overflow-wrap:anywhere; }
+.receipt-recent .receipt-recent-pending { color:var(--primary); }
+.receipt-recent > span:last-child { color:var(--text-muted); }

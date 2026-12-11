@@ -2,8 +2,27 @@
 let receiptState = {list:[],cursor:null,loaded:false,data:null,values:{},savedValues:{},shown:50,saving:false,review:false,conflict:false};
 let receiptListSeq = 0, receiptDocSeq = 0;
 let receiptListAbort = null, receiptDocAbort = null;
+let receiptRecentSeq=0;
+let receiptRecentsExpanded=false;
+async function renderReceiptRecents() {
+    const user=currentUser,seq=++receiptRecentSeq,section=document.getElementById('receiptRecentSection'),list=document.getElementById('receiptRecentList');
+    if(!section || !list)return;
+    try {
+        const items=user ? await recentReceiptItems(user) : [];
+        if(user!==currentUser || seq!==receiptRecentSeq)return;
+        section.hidden=!items.length;
+        const more=document.getElementById('receiptRecentMore');more.hidden=items.length<=3;more.ariaExpanded=String(receiptRecentsExpanded);more.textContent=receiptRecentsExpanded ? 'Згорнути' : 'Ще '+Math.max(0,items.length-3);
+        list.innerHTML=(receiptRecentsExpanded ? items : items.slice(0,3)).map(entry=>`<button type="button" class="receipt-recent" data-recent-receipt="${escapeHtml(entry.id)}" data-source="${escapeHtml(entry.document.source_type||'preliminary')}"><span><strong>№ ${escapeHtml(entry.document.number)} · ${escapeHtml(entry.document.supplier||'Постачальник')}</strong><small class="${entry.pending ? 'receipt-recent-pending' : ''}">${entry.document.source_type==='supplier_invoice' ? 'Рахунок' : 'Попередня'} · ${entry.pending ? 'Є невідправлені дані' : receiptFinished(entry.document) ? 'Приймання завершено' : 'Нещодавно відкрито'}${entry.lineCount ? ' · '+entry.checked+' із '+entry.lineCount : ''}</small></span><span aria-hidden="true">›</span></button>`).join('');
+    } catch {if(seq===receiptRecentSeq)section.hidden=true;}
+}
 function receiptReadOnly(data=receiptState.data) {return data?.readonly===true || data?.document?.accepted===true;}
-function receiptReadOnlyMessage(data=receiptState.data) {return (data?.document?.has_receipt===true ? 'Приход уже оформлено' : 'Приймання завершено')+' · тільки перегляд. Кількості можна змінити лише в 1С.';}
+function receiptSourceType(data=receiptState.data) {return data?.document?.source_type||'preliminary';}
+function receiptIsSupplierInvoice(data=receiptState.data) {return receiptSourceType(data)==='supplier_invoice';}
+function receiptReadOnlyMessage(data=receiptState.data) {
+    const created=data?.created_receipt;
+    if(created)return 'Приходна № '+created.number+(created.posted ? ' · проведена в 1С' : ' · без проведення')+'. Зміни — лише в 1С.';
+    return (data?.document?.has_receipt===true ? 'Приход уже оформлено' : 'Приймання завершено')+' · тільки перегляд. Кількості можна змінити лише в 1С.';
+}
 function receiptReceived(row) {return receiptQuantity(receiptReadOnly() ? row.quantity : Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : 0);}
 function receiptReviewed(row) {return Object.hasOwn(receiptState.values,row.line);}
 function receiptAcceptanceSupported(data=receiptState.data) {return data?.acceptance_schema===1 && typeof data.document?.accepted==='boolean';}
@@ -47,6 +66,8 @@ function receiptMessage(text, error = false) {
     const output=document.getElementById('receiptMessage'); output.textContent=text; output.classList.toggle('receipt-error',error);
 }
 function resetReceipts() {
+    ++receiptRecentSeq;receiptRecentsExpanded=false;
+    document.getElementById('receiptRecentSection').hidden=true;document.getElementById('receiptRecentList').replaceChildren();
     document.querySelectorAll('dialog[data-receipt-id]').forEach(dialog=>dialog.close());
     if(typeof stopReceiptScanning==='function')stopReceiptScanning();
     ++receiptListSeq; ++receiptDocSeq; receiptListAbort?.abort(); receiptDocAbort?.abort();
@@ -65,10 +86,13 @@ function resetReceipts() {
 function openReceipts() {
     if (!currentUser || shipmentSending || shipmentReviewPending) return;
     selectWorkspacePage('receiptsPage');
+    renderReceiptRecents();
     if (!receiptState.data && (!receiptState.loaded || Date.now()-(receiptState.listCheckedAt||0)>=60000)) loadReceiptList();
 }
 async function receiptRequest(params, user, options = {}) {
     const query=new URLSearchParams(params);
+    const {sourceType,...requestOptions}=options;options=requestOptions;
+    if(sourceType)query.set('source',sourceType);
     const controller=new AbortController();
     const abort=()=>controller.abort();
     options.signal?.addEventListener('abort',abort,{once:true});
@@ -96,11 +120,17 @@ async function receiptResponse(response) {
     return data;
 }
 function renderReceiptList() {
+    renderReceiptRecents();
+    const supplierMode=receiptState.listSource!=='preliminary';
+    document.getElementById('receiptsTitle').textContent=supplierMode ? 'Рахунки постачальників' : 'Прихідні';
+    document.getElementById('receiptSearchLabel').textContent=supplierMode ? 'Знайти рахунок' : 'Знайти накладну';
+    const filter=document.getElementById('receiptAcceptance');
+    if(filter.options){filter.options[0].textContent=supplierMode ? 'Усі рахунки' : 'Усі накладні';filter.options[2].textContent=supplierMode ? 'Приход створено' : 'Прийняті';}
     const container=document.getElementById('receiptList');
     container.innerHTML=receiptState.list.length ? receiptState.list.map(item=>`<button type="button" class="receipt-card${receiptFinished(item) ? ' receipt-card-accepted' : ''}" data-receipt="${escapeHtml(item.id)}">
-        <span class="receipt-card-columns"><span><small>Дата</small><span>${escapeHtml(receiptCardDate(item.date))}</span></span><span><small>Вид</small><span class="receipt-kind">Попередня</span></span><span class="receipt-card-amount"><small>Сума</small><b>${receiptCardAmount(item.sum)}</b></span></span>
+        <span class="receipt-card-columns"><span><small>Дата</small><span>${escapeHtml(receiptCardDate(item.date))}</span></span><span><small>Вид</small><span class="receipt-kind">${item.source_type==='supplier_invoice' ? 'Рахунок' : 'Попередня'}</span></span><span class="receipt-card-amount"><small>Сума</small><b>${receiptCardAmount(item.sum)}</b></span></span>
         <strong class="receipt-card-supplier">${escapeHtml(item.supplier || 'Контрагента не вказано')}</strong>
-        <span class="receipt-card-footer"><span><span>№ ${escapeHtml(item.number)}</span>${item.has_receipt===true ? '<small class="receipt-accepted-label">✓ Приход оформлено</small>' : item.accepted===true ? '<small class="receipt-accepted-label">✓ Прийнято</small>' : ''}${item.supplier_number ? `<small>№ постачальника: ${escapeHtml(item.supplier_number)}</small>` : ''}${item.status ? `<small>${escapeHtml(item.status)}</small>` : ''}</span><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span></button>`).join('') : `<div class="receipt-empty"><strong>${document.getElementById('receiptAcceptance').value==='1' ? 'Прийнятих накладних за цей період немає' : document.getElementById('receiptAcceptance').value==='0' ? 'Усі накладні за цей період опрацьовані' : 'Накладних за цей період немає'}</strong><p class="workspace-note">Змініть період або виберіть інший стан приймання.</p></div>`;
+        <span class="receipt-card-footer"><span><span>№ ${escapeHtml(item.number)}</span>${item.has_receipt===true ? '<small class="receipt-accepted-label">✓ Приход '+(item.source_type==='supplier_invoice' ? 'створено' : 'оформлено')+'</small>' : item.accepted===true ? '<small class="receipt-accepted-label">✓ Прийнято</small>' : ''}${item.supplier_number ? `<small>№ постачальника: ${escapeHtml(item.supplier_number)}</small>` : ''}${item.status ? `<small>${escapeHtml(item.status)}</small>` : ''}</span><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span></button>`).join('') : `<div class="receipt-empty"><strong>${document.getElementById('receiptAcceptance').value==='1' ? 'Завершених документів за цей період немає' : document.getElementById('receiptAcceptance').value==='0' ? 'Усі документи за цей період опрацьовані' : 'Документів за вибраний період немає'}</strong><p class="workspace-note">Змініть період або виберіть інший стан приймання.</p></div>`;
     document.getElementById('receiptListMore').hidden=!receiptState.cursor;
 }
 function receiptCardDate(value) {
@@ -119,7 +149,7 @@ async function loadReceiptList(more = false) {
     if (!currentUser || receiptState.saving || receiptState.review) return;
     const user=currentUser, seq=++receiptListSeq;
     receiptListAbort?.abort(); receiptListAbort=new AbortController();
-    const params={receipts:'list',from:document.getElementById('receiptFrom').value.replaceAll('-',''),to:document.getElementById('receiptTo').value.replaceAll('-',''),q:document.getElementById('receiptQuery').value.trim(),accepted:document.getElementById('receiptAcceptance').value};
+    const params={receipts:'list',source:'supplier_invoice',from:document.getElementById('receiptFrom').value.replaceAll('-',''),to:document.getElementById('receiptTo').value.replaceAll('-',''),q:document.getElementById('receiptQuery').value.trim(),accepted:document.getElementById('receiptAcceptance').value};
     const signature=JSON.stringify({...params,before_date:undefined,before_number:undefined});
     if(more && receiptState.signature !== signature)more=false;
     if (more && receiptState.cursor) Object.assign(params,receiptState.cursor);
@@ -127,9 +157,9 @@ async function loadReceiptList(more = false) {
     const refreshButton=document.getElementById('receiptListRefresh');refreshButton.disabled=true;refreshButton.textContent='Оновлюємо…';
     receiptMessage('Завантажуємо прихідні…');
     try {
-        const saved=!more ? await loadReceiptListCache(user,params).catch(()=>null) : null;
+        const saved=!more ? await loadReceiptListCache(user,params).catch(()=>null) || await loadReceiptListCache(user,{...params,source:'preliminary'}).catch(()=>null) : null;
         if(user!==currentUser || seq!==receiptListSeq)return;
-        if(saved){receiptState.list=saved.items;receiptState.cursor=navigator.onLine ? saved.cursor : null;receiptState.signature=signature;receiptState.loaded=true;renderReceiptList();receiptMessage(navigator.onLine ? 'Оновлюємо список…' : 'Збережений список · без зв’язку з 1С.');}
+        if(saved){receiptState.listSource=saved.source||saved.items[0]?.source_type||'preliminary';receiptState.list=saved.items;receiptState.cursor=navigator.onLine ? saved.cursor : null;receiptState.signature=signature;receiptState.loaded=true;renderReceiptList();receiptMessage(navigator.onLine ? 'Оновлюємо список…' : 'Збережений список · без зв’язку з 1С.');}
         if (!navigator.onLine) {
             if(saved)return;
             const items=await receiptCachedList(user,params);
@@ -142,11 +172,15 @@ async function loadReceiptList(more = false) {
         if (data?.receipt_schema !== 1 || !Array.isArray(data.items) || data.items.some(item=>typeof item?.id !== 'string' || typeof item.number !== 'string')) throw new Error('Для прихідних потрібно оновити HTTP-модуль 1С.');
         if(params.accepted && data.acceptance_schema!==1)throw Object.assign(new Error('Для відбору прийнятих накладних потрібно оновити HTTP-модуль 1С.'),{status:400});
         if(data.acceptance_schema===1 && data.items.some(item=>typeof item.accepted!=='boolean'))throw Object.assign(new Error('1С не повернула стан приймання накладних.'),{status:400});
+        const actualSource=data.source_type==='supplier_invoice' ? 'supplier_invoice' : 'preliminary';
+        data.items=data.items.map(item=>({...item,source_type:actualSource}));
+        if(receiptState.listSource && receiptState.listSource!==actualSource)more=false;
+        receiptState.listSource=actualSource;
         const previous=more ? receiptState.list : [];
         receiptState.list=[...new Map([...previous,...data.items].map(item=>[item.id,item])).values()];
         receiptState.cursor=data.has_more ? {before_date:data.next_date,before_number:data.next_number} : null;
         receiptState.loaded=true; receiptState.signature=signature;receiptState.listCheckedAt=Date.now();renderReceiptList(); receiptMessage('');
-        await saveReceiptListCache(user,params,receiptState.list,receiptState.cursor).catch(()=>{});
+        await saveReceiptListCache(user,{...params,source:actualSource},receiptState.list,receiptState.cursor).catch(()=>{});
     } catch (error) {
         if(user!==currentUser || seq!==receiptListSeq || error.name==='AbortError')return;
         if(error.status && error.status<500){receiptMessage(error.message,true);return;}
@@ -158,7 +192,7 @@ async function loadReceiptList(more = false) {
     }
     finally { if (user === currentUser && seq === receiptListSeq) {button.disabled=false;refreshButton.disabled=false;refreshButton.textContent='Оновити список';} }
 }
-async function openReceipt(id, discard = false, {refresh = false} = {}) {
+async function openReceipt(id, discard = false, {refresh = false,sourceType=receiptState.data?.document.id===id ? receiptSourceType() : 'preliminary'} = {}) {
     if (!currentUser || receiptState.saving || receiptState.review) return;
     ++receiptListSeq;receiptListAbort?.abort();
     document.getElementById('receiptListMore').disabled=false;
@@ -174,6 +208,7 @@ async function openReceipt(id, discard = false, {refresh = false} = {}) {
         let shownCached=false;
         const showDocument=data=>{
             restoreReceiptDraft(data,user);
+            markReceiptOpened(data,user).catch(()=>{});
             document.getElementById('receiptLineSearch').value='';
             document.getElementById('receiptListSection').hidden=true;document.getElementById('receiptDocument').hidden=false;
             document.getElementById('receiptsTitle').hidden=true;
@@ -183,15 +218,16 @@ async function openReceipt(id, discard = false, {refresh = false} = {}) {
         if(!refresh && !discard) {
             const cached=await loadReceiptCache(id,user).catch(()=>null);
             if(user!==currentUser || seq!==receiptDocSeq)return;
-            if(validReceipt(cached)){
+            if(validReceipt(cached) && receiptSourceType(cached)===sourceType){
                 showDocument(cached);shownCached=true;
                 receiptMessage(navigator.onLine ? 'Накладна відкрита · перевіряємо зміни в 1С…' : 'Збережена накладна · без зв’язку з 1С.');
             }
         }
         if(!navigator.onLine){if(shownCached)return;throw new Error(refresh ? 'Немає зв’язку з 1С. Введені кількості збережені; оновлення не виконано.' : 'Накладна ще не завантажена на цей пристрій. Потрібен зв’язок із 1С.');}
-        const data=await receiptResponse(await receiptRequest({receipt:id},user,{signal:receiptDocAbort.signal}));
+        const data=await receiptResponse(await receiptRequest({receipt:id},user,{signal:receiptDocAbort.signal,sourceType}));
         if (user !== currentUser || seq !== receiptDocSeq) return;
         if (!validReceipt(data)) throw new Error('Накладна недоступна. Перевірте зв’язок і версію HTTP-модуля 1С.');
+        if(sourceType==='supplier_invoice' && (data.source_type!=='supplier_invoice' || data.document.source_type!=='supplier_invoice'))throw new Error('HTTP-модуль 1С ще не підтримує рахунки постачальника.');
         if(typeof data.document.has_receipt!=='boolean')data.document.has_receipt=data['readonly'];
         const draftKey=receiptDraftKey(id,user), draft=readJsonSafe(draftKey,null);
         const changedAfterSave=!discard && draft?.status==='saved' && draft.revision!==data.revision;
@@ -226,6 +262,7 @@ function renderReceiptDocument() {
     document.getElementById('receiptNumber').textContent='№ '+doc.number;
     document.getElementById('receiptSupplier').textContent=doc.supplier || 'Постачальник не вказаний';
     document.getElementById('receiptDocumentMeta').textContent=[formatInvoiceDate(doc.date),doc.supplier_number ? 'Документ постачальника: '+doc.supplier_number : '',doc.comment].filter(Boolean).join(' · ');
+    document.getElementById('receiptLineSearch').placeholder=receiptIsSupplierInvoice(data) ? 'Знайти товар у рахунку' : 'Знайти товар у накладній';
     renderReceiptLines();
 }
 function renderReceiptLines() {
@@ -263,7 +300,7 @@ function openReceiptProduct(line,trigger) {
     const item={...cached,name:row.name,code:row.code,barcodes:row.barcodes,barcode:row.barcodes[0]||''};
     const receipt={...row,received:receiptReceived(row)};
     openGoodsDetails(item,trigger,false,{receipt,receiptId:data.document.id,barcodes:{
-        readonly:receiptReadOnly(data),addContext:receiptReadOnly(data) ? undefined : {receipt_id:data.document.id,receipt_line:row.line,revision:data.revision},
+        readonly:receiptReadOnly(data),addContext:receiptReadOnly(data) ? undefined : {receipt_id:data.document.id,receipt_line:row.line,revision:data.revision,receipt_source:receiptSourceType(data)},
         onChange:(records,change)=>syncReceiptProductBarcodes(data,user,row,records,change)
     }}).catch(()=>{if(currentUser===user)receiptMessage('Не вдалося відкрити картку товару',true);});
 }
@@ -304,6 +341,10 @@ function updateReceiptSummary() {
     document.getElementById('receiptAcceptanceState').textContent=data.document.accepted===true ? pending ? 'У 1С прийнято · є незбережені зміни' : data.document.acceptance_status===false ? 'Прийнято · підтвердьте статус приймання' : '✓ Приймання завершено' : '';
     document.getElementById('receiptSave').textContent=receiptState.saving ? 'Зберігаємо…' : complete ? 'Завершити приймання' : !pending && saved ? 'Збережено в 1С' : saved ? 'Відправити зміни в 1С' : 'Відправити в 1С';
     document.getElementById('receiptSave').disabled=receiptReadOnly(data) || invalid || (!pending && !complete) || !count || receiptState.saving || receiptState.review || receiptState.conflict;
+    if(receiptIsSupplierInvoice(data)){
+        document.getElementById('receiptSave').textContent=receiptState.saving ? 'Створюємо приходну…' : 'Створити приходну в 1С';
+        document.getElementById('receiptSave').disabled ||= !receiptFullyReviewed();
+    }
 }
 function saveReceiptDraft() {
     if (!currentUser || !receiptState.data) return;
@@ -321,6 +362,7 @@ async function submitReceipt() {
     if (!currentUser || !receiptState.data || receiptReadOnly() || receiptState.saving || receiptState.review || receiptState.conflict) return;
     if (!navigator.onLine) return receiptMessage('Кількості збережені на пристрої. Для відправлення потрібен зв’язок із 1С.',true);
     const user=currentUser, data=receiptState.data;
+    if(receiptIsSupplierInvoice(data) && !receiptFullyReviewed())return receiptMessage('Перевірте всі товари рахунку. Введені кількості збережені на цьому пристрої.',true);
     const acceptance=receiptAcceptanceSupported(data),complete=acceptance && receiptFullyReviewed();
     let lines;
     try {
@@ -335,21 +377,22 @@ async function submitReceipt() {
     receiptState.review=true; setReceiptBusy(true);
     try {
         const remaining=data.lines.filter(row=>!receiptReviewed(row)).length;
-        const confirmed=await showConfirmDialog({title:complete ? 'Завершити приймання?' : 'Відправити кількості в 1С?',message:'До відправлення '+lines.length+' із '+data.lines.length+'. '+(remaining ? 'Неперевірені '+remaining+' позицій залишаться в 1С без змін. ' : '')+'Буде оновлено попередню накладну № '+data.document.number+'. '+(complete ? 'Усі товари перевірено — накладну буде позначено прийнятою. ' : '')+'Остаточний приход оформлюється окремо в 1С.',
+        const confirmed=await showConfirmDialog({title:receiptIsSupplierInvoice(data) ? 'Створити приходну без проведення?' : complete ? 'Завершити приймання?' : 'Відправити кількості в 1С?',message:receiptIsSupplierInvoice(data) ? 'За рахунком № '+data.document.number+' буде створено нову приходну накладну. Без проведення. Виправлення після створення — у 1С.' : 'До відправлення '+lines.length+' із '+data.lines.length+'. '+(remaining ? 'Неперевірені '+remaining+' позицій залишаться в 1С без змін. ' : '')+'Буде оновлено попередню накладну № '+data.document.number+'. '+(complete ? 'Усі товари перевірено — накладну буде позначено прийнятою. ' : '')+'Остаточний приход оформлюється окремо в 1С.',
             details:lines.map(row=>row.name+': по накладній '+fmt(row.expected)+' · отримали '+fmt(row.quantity)+' '+row.unit),okText:remaining ? 'Відправити перевірені' : 'Відправити',cancelText:'Повернутися'});
         if (!confirmed || currentUser !== user || receiptState.data !== data) return;
         receiptState.review=false; receiptState.saving=true;updateReceiptSummary();receiptMessage('Відправляємо кількості в 1С…');
-        const response=await receiptRequest({action:'receipt'},user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:data.document.id,revision:data.revision,...(acceptance ? {complete} : {}),lines:lines.map(({line,product_id,quantity})=>({line,product_id,quantity}))})});
+        const response=await receiptRequest({action:'receipt'},user,{sourceType:receiptSourceType(data),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:data.document.id,revision:data.revision,...(acceptance ? {complete} : {}),lines:lines.map(({line,product_id,quantity})=>({line,product_id,quantity}))})});
         const result=await receiptResponse(response);
         if (currentUser !== user || receiptState.data !== data) return;
         if (result.ok !== true || !validReceipt(result) || result.document.id!==data.document.id) throw new Error('1С не підтвердила збереження. Введені кількості залишились на пристрої.');
+        if(receiptIsSupplierInvoice(data) && (result.source_type!=='supplier_invoice' || result.document.source_type!=='supplier_invoice' || typeof result.created_receipt?.id!=='string' || !result.created_receipt.id || result.created_receipt.id===data.document.id || typeof result.created_receipt.number!=='string' || !result.created_receipt.number || typeof result.created_receipt.posted!=='boolean'))throw new Error('1С не підтвердила створення приходної. Кількості залишились на пристрої; оновіть рахунок.');
         if(acceptance && (!receiptAcceptanceSupported(result) || result.document.accepted!==complete))throw new Error('1С не підтвердила стан приймання. Введені кількості залишились на пристрої; оновіть накладну.');
         if(complete && Object.hasOwn(data.document,'acceptance_status') && result.document.acceptance_status!==true)throw new Error('1С не підтвердила статус «Прийнято». Оновіть накладну перед повторною перевіркою.');
         if(lines.some(row=>!result.lines.some(saved=>saved.line===row.line && saved.product_id===row.product_id && saved.quantity===row.quantity)))throw new Error('Відповідь 1С містить інші кількості. Введені значення залишились на пристрої; перевірте накладну.');
         receiptState.data=result;receiptState.savedValues={...receiptState.savedValues,...Object.fromEntries(lines.map(row=>[row.line,String(row.quantity)]))};
         updateReceiptListDocument(result.document);
         let savedLocally=true;try{saveReceiptDraft();await saveReceiptCache(result,user);await updateReceiptListCache(user,result.document);}catch{savedLocally=false;}
-        renderReceiptDocument(); receiptMessage('Попередня накладна № '+result.document.number+': у 1С збережено '+lines.length+' позицій.'+(result.document.accepted===true ? ' Приймання завершено.' : '')+(savedLocally ? '' : ' Не вдалося оновити локальне збереження.'),!savedLocally);
+        renderReceiptDocument(); receiptMessage((receiptIsSupplierInvoice(result) ? receiptReadOnlyMessage(result) : 'Попередня накладна № '+result.document.number+': у 1С збережено '+lines.length+' позицій.'+(result.document.accepted===true ? ' Приймання завершено.' : ''))+(savedLocally ? '' : ' Не вдалося оновити локальне збереження.'),!savedLocally);
     } catch (error) {
         if (currentUser === user) { if (error.status === 409) receiptState.conflict=true; receiptMessage(error.message || 'Немає підтвердження з 1С. Кількості залишились на пристрої.',true); }
     } finally {
@@ -364,7 +407,9 @@ function initReceipts() {
     document.getElementById('receiptListMore').addEventListener('click',()=>loadReceiptList(true));
     document.getElementById('receiptListRefresh').addEventListener('click',()=>loadReceiptList());
     document.getElementById('receiptAcceptance').addEventListener('change',()=>loadReceiptList());
-    document.getElementById('receiptList').addEventListener('click',event=>{const button=event.target.closest('[data-receipt]');if(button)openReceipt(button.dataset.receipt);});
+    document.getElementById('receiptList').addEventListener('click',event=>{const button=event.target.closest('[data-receipt]');if(button){const item=receiptState.list.find(row=>row.id===button.dataset.receipt);openReceipt(button.dataset.receipt,false,{sourceType:item?.source_type||'preliminary'});}});
+    document.getElementById('receiptRecentList').addEventListener('click',event=>{const button=event.target.closest('[data-recent-receipt]');if(button)openReceipt(button.dataset.recentReceipt,false,{sourceType:button.dataset.source});});
+    document.getElementById('receiptRecentMore').addEventListener('click',()=>{receiptRecentsExpanded=!receiptRecentsExpanded;renderReceiptRecents();});
     document.getElementById('receiptBack').addEventListener('click',()=>{
         if(receiptState.saving || receiptState.review)return;
         if(typeof receiptPositionActive==='function' && receiptPositionActive()){leaveReceiptPosition('list');return;}

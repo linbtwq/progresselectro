@@ -15,7 +15,7 @@ function transform(source,name){
         if(!result.includes('Документ.Вставить("has_receipt",'))result=result.replace(/    Документ\.Вставить\("accepted",[^\n]+;/,'$&\n    Документ.Вставить("has_receipt", ЕстьПриход);');
         return result;
     }
-    return handler(clean(fs.readFileSync(path.join(__dirname,'../Module.bsl'),'utf8')),name)[0];
+    return handler(clean(fs.readFileSync(path.join(__dirname,'quantity-template.bsl'),'utf8')),name)[0];
 }
 function prepare(input){
     let source=clean(input);

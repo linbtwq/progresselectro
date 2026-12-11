@@ -3,7 +3,7 @@ const {prepare,handler,clean}=require('../1c/receipts/prepare-quantities.cjs');
 const previous=fs.readFileSync('tests/fixtures/receipt-quantities-before.bsl','utf8');
 const extra='\nФункция ДоработкаШефа()\n    Возврат "Сохранить мой код";\nКонецФункции\n';
 const updated=prepare('\uFEFF'+(previous+extra).replace(/\n/g,'\r\n'));
-const canonical=clean(fs.readFileSync('1c/Module.bsl','utf8'));
+const canonical=clean(fs.readFileSync('1c/receipts/quantity-template.bsl','utf8'));
 for(const name of ['ПриемкаВерсия','ПриемкаДанные','ПриемкаСохранить'])assert.equal(handler(updated,name)[0],handler(canonical,name)[0]);
 assert.equal(handler(updated,'ДоработкаШефа')[0],handler(extra,'ДоработкаШефа')[0]);
 assert.equal(prepare(updated),updated,'running preparation twice does not repeat edits');

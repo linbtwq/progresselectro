@@ -178,16 +178,17 @@
         </section>
         <section id="receiptsPage" class="workspace-page" aria-labelledby="receiptsTitle" hidden>
             <div class="workspace-scroll">
-                <h1 class="page-title" id="receiptsTitle">Прихідні</h1>
+                <h1 class="page-title" id="receiptsTitle">Рахунки постачальників</h1>
                 <p id="receiptMessage" class="workspace-note" role="status"></p>
                 <div id="receiptListSection">
+                    <section id="receiptRecentSection" class="receipt-recents" aria-labelledby="receiptRecentTitle" hidden><div class="receipt-recents-heading"><h2 id="receiptRecentTitle">Продовжити приймання</h2><button type="button" id="receiptRecentMore" aria-expanded="false" hidden>Ще</button></div><div id="receiptRecentList"></div></section>
                     <div class="workspace-actions"><button type="button" id="receiptListRefresh">Оновити список</button></div>
-                    <label class="receipt-acceptance-filter">Приймання<select id="receiptAcceptance"><option value="">Усі накладні</option><option value="0">Очікують приймання</option><option value="1">Прийняті</option></select></label>
-                    <form id="receiptFilter" class="history-filters"><label>Знайти накладну<input type="search" id="receiptQuery" maxlength="80" placeholder="Номер або постачальник"></label><details class="receipt-period"><summary>Період</summary><div><label>Від<input type="date" id="receiptFrom" required></label><label>До<input type="date" id="receiptTo" required></label></div></details><button type="submit">Знайти</button></form>
+                    <label class="receipt-acceptance-filter">Приймання<select id="receiptAcceptance"><option value="">Усі рахунки</option><option value="0">Очікують приймання</option><option value="1">Приход створено</option></select></label>
+                    <form id="receiptFilter" class="history-filters"><label><span id="receiptSearchLabel">Знайти рахунок</span><input type="search" id="receiptQuery" maxlength="80" placeholder="Номер або постачальник"></label><details class="receipt-period"><summary>Період</summary><div><label>Від<input type="date" id="receiptFrom" required></label><label>До<input type="date" id="receiptTo" required></label></div></details><button type="submit">Знайти</button></form>
                     <div id="receiptList"></div><button type="button" id="receiptListMore" class="action-btn btn-secondary" hidden>Показати ще</button>
                 </div>
                 <div id="receiptDocument" hidden>
-                    <header class="receiving-header"><button type="button" id="receiptBack" aria-label="До накладних">←</button><span class="receiving-header-title"><strong>Приймання товару</strong><span id="receiptNumber"></span></span><button type="button" id="receiptReload">Оновити</button></header>
+                    <header class="receiving-header"><button type="button" id="receiptBack" aria-label="До списку">←</button><span class="receiving-header-title"><strong>Приймання товару</strong><span id="receiptNumber"></span></span><button type="button" id="receiptReload">Оновити</button></header>
                     <div id="receiptOverview">
                     <p id="receiptSupplier" class="receiving-supplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
                     <p id="receiptAcceptanceState" class="workspace-note receipt-accepted-label" role="status"></p>
@@ -220,7 +221,7 @@
                     </button>
                     <button type="button" id="receiptsBtn" aria-controls="receiptsPage">
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM9 3v4h6V3m-3 7v7m-3-3 3 3 3-3"/></svg>
-                        Прихідні
+                        Приймання
                     </button>
                     <button type="button" id="invoiceHistoryBtn" aria-label="Історія документів" aria-controls="invoiceHistoryPage">
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6M4.5 9A8 8 0 1 1 4 15m8-7v4l3 2"/></svg>

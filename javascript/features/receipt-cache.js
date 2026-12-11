@@ -16,9 +16,35 @@ async function saveReceiptCache(data,user,downloaded=false) {
         const key='receipts:index:'+user.id,index=await localDB.load(key)||{};
         const id=data.document.id,previous=index[id];
         await localDB.save('receipt:v1:'+user.id+':'+id,data);
-        index[id]={downloadedAt:downloaded ? Date.now() : previous?.downloadedAt||Date.now(),document:data.document};
+        index[id]={...previous,downloadedAt:downloaded ? Date.now() : previous?.downloadedAt||Date.now(),document:data.document,lineCount:data.lines.length};
         await localDB.save(key,index);
     });
+}
+async function markReceiptOpened(data,user) {
+    return receiptCacheTask(user,async()=>{
+        const key='receipts:index:'+user.id,index=await localDB.load(key)||{},id=data.document.id;
+        index[id]={...index[id],downloadedAt:index[id]?.downloadedAt||Date.now(),lastOpenedAt:Date.now(),document:data.document,lineCount:data.lines.length};
+        await localDB.save(key,index);
+    });
+}
+async function recentReceiptItems(user,limit=5) {
+    const index=await localDB.load('receipts:index:'+user.id)||{};
+    const items=Object.entries(index).map(([id,entry])=>{
+        const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null),finished=receiptFinished(entry.document);
+        const pending=!finished && draft?.status!=='saved' && Object.keys(draft?.values||{}).length>0;
+        const checked=Object.values(draft?.values||{}).filter(value=>typeof receiptQuantity==='function' ? receiptQuantity(value)!==null : /^\d+(?:[.,]\d{0,3})?$/.test(String(value))).length;
+        return {...entry,id,pending,checked:finished ? entry.lineCount : Math.min(checked,entry.lineCount||checked),lastUsed:Math.max(entry.lastOpenedAt||entry.downloadedAt||0,draft?.updatedAt||0)};
+    }).filter(entry=>entry.lastUsed && (entry.pending || Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS))
+        .sort((a,b)=>Number(b.pending)-Number(a.pending)||b.lastUsed-a.lastUsed);
+    const selected=items.slice(0,Math.max(limit,items.filter(entry=>entry.pending).length));
+    return Promise.all(selected.map(async(entry,position)=>{
+        if(position<5 && !Number.isInteger(entry.lineCount)){
+            const data=await localDB.load('receipt:v1:'+user.id+':'+entry.id);
+            entry.lineCount=data?.lines?.length;
+            if(receiptFinished(entry.document))entry.checked=entry.lineCount;
+        }
+        return entry;
+    }));
 }
 async function pruneReceiptCache(user,now=Date.now()) {
     return receiptCacheTask(user,async()=>{
@@ -51,7 +77,7 @@ async function loadReceiptCache(id,user) {
 }
 function receiptFinished(doc) {return doc.accepted===true || doc.has_receipt===true;}
 function receiptMatchesAcceptance(doc,filter) {return !filter || receiptFinished(doc)===(filter==='1');}
-function receiptListCacheSignature(params) {return JSON.stringify([params.from,params.to,params.q,params.accepted||'','receipt-state-v2']);}
+function receiptListCacheSignature(params) {return JSON.stringify([params.from,params.to,params.q,params.accepted||'','receipt-state-v3',params.source||'preliminary']);}
 async function loadReceiptListCache(user,params) {
     const queries=await localDB.load('receipts:queries:'+user.id)||{};
     const saved=queries[receiptListCacheSignature(params)];
@@ -60,7 +86,7 @@ async function loadReceiptListCache(user,params) {
 async function saveReceiptListCache(user,params,items,cursor) {
     return receiptCacheTask(user,async()=>{
         const key='receipts:queries:'+user.id,queries=await localDB.load(key)||{};
-        queries[receiptListCacheSignature(params)]={items,cursor,downloadedAt:Date.now()};
+        queries[receiptListCacheSignature(params)]={items,cursor,source:params.source||'preliminary',downloadedAt:Date.now()};
         const recent=Object.entries(queries).filter(([,entry])=>Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS).sort((a,b)=>b[1].downloadedAt-a[1].downloadedAt).slice(0,10);
         await localDB.save(key,Object.fromEntries(recent));
     });
@@ -79,6 +105,7 @@ async function updateReceiptListCache(user,document) {
 async function receiptCachedList(user,params) {
     const index=await pruneReceiptCache(user),from=params.from,to=params.to,q=params.q.toLowerCase();
     return Object.values(index).map(entry=>entry.document).filter(doc=>{
+        if(params.source && (doc.source_type||'preliminary')!==params.source)return false;
         if(!receiptMatchesAcceptance(doc,params.accepted))return false;
         const date=invoiceDateParts(doc.date);
         const day=date ? String(date.year)+String(date.month).padStart(2,'0')+String(date.day).padStart(2,'0') : '';

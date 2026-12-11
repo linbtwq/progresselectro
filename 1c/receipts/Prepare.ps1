@@ -53,7 +53,7 @@ try {
     $http = Read-Entry $zip 'база/HTTPServices/progresselectrosite/Ext/Module.bsl'
 } finally { $zip.Dispose() }
 
-$template = Normalize-Source ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Module.bsl')))
+$template = Normalize-Source ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'quantity-template.bsl')))
 # учитываем также 0.7.36 и вручную сверенный вариант пользователя; неизвестные правки по-прежнему не затираем
 $knownHashes = @{
     'ПриемкаСписок' = @('ffaf7d39d450436fe222e228f129c84f7a7b5dfdcda6442b97a65964afa035ba', 'a2dca271744b225805b1e3fcf2363299da5e17867066cbe93bfa06e0185f6434', 'f1a17ee89daf254c1cb9c1345e8f652ccaf87e374f700097439cad0c6b1cbe03', '21f0b898c9376c07721e499fce4b991e439a41b94079124aa0e5774ad7220feb')
