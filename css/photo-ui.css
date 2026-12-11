@@ -153,7 +153,6 @@
 .photo-ui .receiving-row-name small { font-size:.6rem; }
 .photo-ui .receiving-thumb { width:32px; flex-basis:32px; height:40px; background:var(--surface-2); }
 .photo-ui .receiving-row [data-receipt-difference] { font-size:.6rem; }
-.photo-ui .receiving-row .receipt-zero { min-height:30px; font-size:.6rem; padding:4px 7px; }
 .photo-ui #receiptDocument .receipt-save .action-btn:not(:disabled) { background:var(--primary); color:var(--on-primary); }
 .photo-ui .position-navigation { margin:4px 0 10px; font-size:.8rem; }
 .photo-ui .position-navigation button { border-radius:10px; }

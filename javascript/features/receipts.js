@@ -236,7 +236,7 @@ function renderReceiptLines() {
         const value=data.readonly ? String(row.quantity) : Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : '0';
         return `<article class="incoming-line receiving-row" data-receipt-line="${row.line}"><button type="button" class="receipt-product-open" data-receipt-product="${row.line}" aria-label="Перевірити: ${escapeHtml(row.name)}"><span class="receiving-thumb">${typeof receiptThumbnailHtml==='function' ? receiptThumbnailHtml(row) : ''}</span><span class="receiving-row-name"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml([row.code ? 'Код: '+row.code : '',row.variant,row.unit].filter(Boolean).join(' · '))}</small></span></button>
             <b class="receiving-expected" aria-label="Очікується">${fmt(row.expected)}</b><label class="receiving-actual"><span class="sr-only">Фактична кількість, ${escapeHtml(row.unit || 'од.')}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="16" data-receipt-quantity="${row.line}" aria-label="Фактична кількість: ${escapeHtml(row.name)}" value="${escapeHtml(value)}" ${data.readonly ? 'disabled' : ''}></label><b class="receiving-delta" data-receipt-delta="${row.line}" aria-label="Розбіжність">—</b>
-            <small data-receipt-difference="${row.line}" role="status"></small>${!data.readonly && !receiptReviewed(row) ? `<button type="button" class="receipt-zero" data-receipt-zero="${row.line}">Підтвердити 0 ${escapeHtml(row.unit||'')}</button>` : ''}</article>`;
+            <small data-receipt-difference="${row.line}" role="status"></small></article>`;
     }).join('') || `<p class="receipt-empty workspace-note">${!query && receiptState.view==='pending' ? 'Усі позиції перевірено' : !query && receiptState.view==='difference' ? 'Розбіжностей немає' : !query && receiptState.view==='checked' ? 'Ще немає перевірених позицій' : 'Товарів не знайдено'}</p>`;
     document.getElementById('receiptLinesMore').hidden=matches.length <= receiptState.shown;
     updateReceiptSummary();
@@ -286,7 +286,6 @@ function updateReceiptSummary() {
             const article=label.closest('[data-receipt-line]');
             article?.classList.toggle('receipt-checked',checked && quantity!==null && difference===0);
             article?.classList.toggle('receipt-mismatch',checked && (quantity===null || difference!==0));
-            article?.querySelector('[data-receipt-zero]')?.toggleAttribute('hidden',checked);
         }
     }
     const count=data.lines.length;
@@ -389,14 +388,13 @@ function initReceipts() {
         try {saveReceiptDraft();}catch{receiptMessage('Не вдалося зберегти кількості на пристрої. Не закривайте накладну до відправлення в 1С.',true);}
         updateReceiptSummary();
     });
+    document.getElementById('receiptLines').addEventListener('focusin',event=>{
+        const input=event.target.closest('[data-receipt-quantity]');
+        if(input && !input.disabled)input.select();
+    });
     document.getElementById('receiptLines').addEventListener('click',event=>{
-        const zero=event.target.closest('[data-receipt-zero]');
-        if(zero){
-            if(receiptState.saving || receiptState.review || receiptState.data?.readonly)return;
-            receiptState.values[zero.dataset.receiptZero]='0';
-            try{saveReceiptDraft();}catch{receiptMessage('Не вдалося зберегти кількість на пристрої.',true);}
-            renderReceiptLines();return;
-        }
+        const input=event.target.closest('[data-receipt-quantity]');
+        if(input && !input.disabled){input.select();return;}
         if(event.target.closest('input,label'))return;
         const row=event.target.closest('[data-receipt-line]');
         if(row){const line=Number(row.dataset.receiptLine);if(typeof openReceiptPosition==='function')openReceiptPosition(line);else openReceiptProduct(line,row.querySelector('[data-receipt-product]'));}
