@@ -17,7 +17,7 @@ button:disabled { cursor: default; }
 [hidden] { display: none !important; }
 svg { display: block; flex-shrink: 0; }
 .ui-icon { width: 22px; height: 22px; }
-.app-wrapper { display: flex; flex-direction: column; width: 100%; max-width: 860px; height: 100%; margin: auto; padding: max(78px, calc(env(safe-area-inset-top) + 66px)) 16px 0; min-width: 0; }
+.app-wrapper { display: flex; flex-direction: column; width: 100%; max-width: 860px; height: 100%; margin: auto; padding: 78px 16px 0; padding: max(78px, calc(env(safe-area-inset-top) + 66px)) 16px 0; min-width: 0; }
 .catalog-page, .workspace-page { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .workspace-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 4px 20px; }
 .page-title { color: var(--text-heading); font-size: clamp(1.55rem, 4vw, 2.25rem); line-height: 1.15; font-weight: 700; letter-spacing: -.035em; }
@@ -62,8 +62,9 @@ input::placeholder { color: var(--text-muted); opacity: 1; }
 .app-wrapper.has-results .results-container { display: block; }
 /* нижняя навигация идет на всю ширину, кнопки остаются по центру */
 .catalog-nav { flex-shrink: 0; width: 100vw; margin-inline: calc(50% - 50vw); border-top: 1px solid var(--border); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }
-.catalog-nav-inner { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 560px; margin-inline: auto; }
-.catalog-nav button { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 62px; padding: 5px 2px; border: 0; border-top: 2px solid transparent; background: transparent; color: var(--text); font-size: .78rem; font-weight: 600; }
+.catalog-nav-inner { display: flex; max-width: 560px; margin: 0 auto; }
+.catalog-nav button { position: relative; display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 62px; padding: 5px 2px; border: 0; border-top: 2px solid transparent; background: transparent; color: var(--text); font-size: .78rem; font-weight: 600; }
+.catalog-nav button > .ui-icon, .catalog-nav button > .nav-icon { margin-bottom: 4px; }
 .catalog-nav button[aria-current] { border-top-color: var(--primary); color: var(--accent-text, var(--primary-strong)); }
 .catalog-nav button:focus-visible { outline-offset: -4px; }
 .order-list { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }

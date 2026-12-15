@@ -28,8 +28,8 @@
     --danger:#f2a2ad; --danger-soft:#40252c;
     --warning:#e1bd7c; --warning-soft:#3d3221;
 }
-.photo-ui .app-wrapper { max-width:1080px; padding: max(70px,calc(env(safe-area-inset-top) + 62px)) 12px 0; }
-.photo-ui .top-bar { padding: max(8px,env(safe-area-inset-top)) max(12px,calc((100% - 1056px) / 2)) 8px; background:var(--bg); border:0; }
+.photo-ui .app-wrapper { max-width:1080px; padding:70px 12px 0; padding: max(70px,calc(env(safe-area-inset-top) + 62px)) 12px 0; }
+.photo-ui .top-bar { padding:8px 12px; padding: max(8px,env(safe-area-inset-top)) max(12px,calc((100% - 1056px) / 2)) 8px; background:var(--bg); border:0; }
 .photo-ui .app-brand { gap:7px; font-size:.88rem; letter-spacing:-.4px; }
 .photo-ui .app-brand small { display:inline; margin-left:3px; font-size:inherit; font-weight:inherit; color:inherit; letter-spacing:inherit; }
 .photo-ui .brand-mark { width:28px; height:32px; border-radius:7px; background:#c62832; }
@@ -86,9 +86,10 @@
 .photo-ui .loading-list:not(.loading-assort) .loading-meta { min-height:20px; margin-top:6px; gap:6px; }
 .photo-ui .loading-list:not(.loading-assort) .loading-stock { width:50px; }
 .photo-ui .results-end { padding:12px 0; font-size:.68rem; }
-.photo-ui .catalog-nav { width:100%; margin:0 0 max(8px,env(safe-area-inset-bottom)); border:0; border-radius:15px; padding:3px 5px; background:#25282d; overflow:hidden; }
+.photo-ui .catalog-nav { width:100%; margin:0 0 8px; margin:0 0 max(8px,env(safe-area-inset-bottom)); border:0; border-radius:15px; padding:3px 5px; background:#25282d; overflow:hidden; }
 .photo-ui .catalog-nav-inner { max-width:none; }
-.photo-ui .catalog-nav button { min-height:52px; padding:4px 1px 8px; gap:3px; border:0; color:#bfc5ce; font-size:.64rem; font-weight:500; }
+.photo-ui .catalog-nav button { min-height:52px; padding:4px 1px 8px; border:0; color:#bfc5ce; font-size:.64rem; font-weight:500; }
+.photo-ui .catalog-nav button > .ui-icon, .photo-ui .catalog-nav button > .nav-icon { margin-bottom:3px; }
 .photo-ui .catalog-nav button .ui-icon { width:19px; height:19px; }
 .photo-ui .catalog-nav button[aria-current] { color:#ffffff; }
 .photo-ui .catalog-nav button[aria-current]::after { content:''; position:absolute; bottom:3px; left:calc(50% - 16px); width:32px; height:3px; border-radius:2px; background:#e34a56; }

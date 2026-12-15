@@ -158,9 +158,9 @@
 .toast.error::before { content: '!'; background: var(--warning-soft); color: var(--warning); }
 .toast.show { visibility: visible; opacity: 1; transform: translate(-50%, 0); }
 /* вход выполнен в общей палитре приложения */
-.auth-overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 24px; z-index: 2000; transition: opacity .18s; }
+.auth-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; background: var(--bg); padding: 24px; overflow-y: auto; z-index: 2000; transition: opacity .18s; }
 .auth-overlay.fade-out { opacity: 0; pointer-events: none; }
-.auth-box { width: 100%; max-width: 360px; padding: 28px 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); }
+.auth-box { flex: 0 1 360px; min-width: 0; margin: auto; width: 100%; max-width: 360px; padding: 28px 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); }
 .auth-logo { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 15px; background: var(--primary); color: white; margin-bottom: 24px; }
 .auth-logo svg { width: 26px; height: 26px; }
 .auth-box h2 { color: var(--text-heading); font-size: 1.5rem; font-weight: 700; letter-spacing: -.5px; margin-bottom: 8px; }
