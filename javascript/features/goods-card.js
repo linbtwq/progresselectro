@@ -308,7 +308,7 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
     if(receipt) {
         dialog.dataset.receiptId=options.receiptId;
         const info=document.createElement('dl');info.className='receipt-product-info';
-        const fields=[['Характеристика',receipt.variant],['Одиниця виміру',receipt.unit],['По накладній',fmt(receipt.expected)+' '+receipt.unit],['Отримали',receipt.received===null ? 'Не вказано' : fmt(receipt.received)+' '+receipt.unit]];
+        const fields=[['Характеристика',receipt.variant],['Одиниця виміру',receipt.unit],['По накладній',receipt.expected===null ? 'Не вдалося звірити' : fmt(receipt.expected)+' '+receipt.unit],['Отримали',receipt.received===null ? 'Не вказано' : fmt(receipt.received)+' '+receipt.unit]];
         if(Number.isFinite(receipt.price))fields.push(['Закупівельна ціна',money(receipt.price)+' ₴']);
         if(Number.isFinite(receipt.sum))fields.push(['Сума рядка в 1С',money(receipt.sum)+' ₴']);
         info.innerHTML=fields.filter(([,value])=>value).map(([label,value])=>'<div><dt>'+escapeHtml(label)+'</dt><dd>'+escapeHtml(String(value))+'</dd></div>').join('');

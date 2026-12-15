@@ -65,6 +65,13 @@ foreach ($property in $quantityHashes.PSObject.Properties) {
     $knownHashes[$property.Name] = @($knownHashes[$property.Name]) + @($property.Value | ForEach-Object { $_.before; $_.after })
 }
 foreach ($name in $knownHashes.Keys) {
+    if ($http -notmatch ('(?m)^Функция\s+' + [regex]::Escape($name) + '\(')) {
+        if ($name -eq 'ЗаписатьШтрихкодТовара') { continue }
+        if ($name -eq 'ПриемкаВерсия') {
+            $http = $http.TrimEnd() + "`n`n" + (Get-Handler $template $name).Value + "`n"
+            continue
+        }
+    }
     $old = Get-Handler $http $name
     $new = (Get-Handler $template $name).Value
     $hash = Source-Hash $old.Value

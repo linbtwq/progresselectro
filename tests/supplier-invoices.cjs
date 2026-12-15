@@ -18,6 +18,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  await ctx.submitReceipt();assert.equal(posts,0,'canceled creation never sends a POST');assert.match(review.title,/без проведення/);
  confirmed=true;await ctx.submitReceipt();assert.equal(posts,1);assert.deepEqual(payload.lines.map(row=>row.quantity),[8,0]);assert.deepEqual(invoice,initial,'source bill stays unchanged');assert.equal(node('receiptSave').hidden,true);assert.match(node('receiptMessage').textContent,/ПР-001.*без проведення/);
  vm.runInContext('receiptState.values[1]="999"',ctx);await ctx.submitReceipt();assert.equal(posts,1);assert.equal(vm.runInContext('receiptReceived(receiptState.data.lines[0])',ctx),8);
+ const legacyReceipt=vm.runInContext('receiptState.data',ctx);
+ legacyReceipt.lines[0].expected=null;
+ assert.equal(ctx.validReceipt(legacyReceipt),true,'unmatched historical rows remain viewable');
+ ctx.updateReceiptCounters=counts=>assert.equal(counts.differences,1,'unmatched row does not add a difference; known shortage still counts');
+ ctx.updateReceiptSummary();delete ctx.updateReceiptCounters;
+ assert.equal(ctx.validReceipt({...legacyReceipt,readonly:false,document:{...legacyReceipt.document,accepted:false}}),false,'an editable bill still requires expected quantities');
  // Recent documents: a separate pending draft for each warehouse document, including explicit zero.
  await ctx.saveReceiptCache(invoice,user,true);await ctx.markReceiptOpened(invoice,user);
  const second={...invoice,revision:'bill2:new',document:{...invoice.document,id:'bill-2',number:'Р-002'}};

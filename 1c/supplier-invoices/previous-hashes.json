@@ -1,5 +1,7 @@
 {
   "goodsget": "d26a3be34db49924d06150a5aba874a4fc93eb933594734fa8271de68a9bc751",
   "goodspost": "858e0214f8edbc9880096104c7818880e8f55e492bfb816d0385307e97d4eb3e",
-  "ЗаписатьШтрихкодТовара": "658ac172f5eb0c06cec0d8f78d78e7cfad1a164d1f2daa166c87696f487d85af"
+  "ЗаписатьШтрихкодТовара": "658ac172f5eb0c06cec0d8f78d78e7cfad1a164d1f2daa166c87696f487d85af",
+  "СчетПоставщикаДанные": "a2408f3657ea0d7a2f8edb4d62c524a1f3ee5d6a3f18c8ae24699d97097f9e93",
+  "СчетПоставщикаСоздатьПриход": "2cc9deff23d9099b359990ffad5eeb11beeffdd31d01a737134be30445dc6beb"
 }

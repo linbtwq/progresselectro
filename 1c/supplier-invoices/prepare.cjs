@@ -1,23 +1,21 @@
 const fs=require('node:fs'),path=require('node:path');
 const legacy=require('../receipts/prepare-quantities.cjs');
 const previous=require('./previous-hashes.json');
-const names=['goodsget','goodspost','ЗаписатьШтрихкодТовара','СчетПоставщикаПолеСвязи','СчетПоставщикаОбъект','СчетПоставщикаПриход','СчетПоставщикаДанные','СчетПоставщикаСоздатьПриход','СчетаПоставщикаСписок'];
+const names=['goodsget','goodspost','ЗаписатьШтрихкодТовара','СчетПоставщикаПолеСвязи','СчетПоставщикаОбъект','СчетПоставщикаПриход','СчетПоставщикаКлючСтроки','СчетПоставщикаСтрокиПоКлючу','СчетПоставщикаДанные','СчетПоставщикаСоздатьПриход','СчетаПоставщикаСписок'];
 function prepare(input){
     const canonical=legacy.clean(fs.readFileSync(path.join(__dirname,'../Module.bsl'),'utf8'));
     let source=legacy.clean(input);
-    if(/^Функция СчетПоставщикаСоздатьПриход\(/m.test(source)){
-        for(const name of names)if(legacy.hash(legacy.handler(source,name)[0])!==legacy.hash(legacy.handler(canonical,name)[0]))throw Error('В обработчике '+name+' есть другие изменения. Нужна сверка; файл не создан.');
-        return source;
-    }
-    source=legacy.prepare(source);
+    const supplierInstalled=/^Функция СчетПоставщикаСоздатьПриход\(/m.test(source);
+    if(!supplierInstalled)source=legacy.prepare(source);
     for(const name of names){
         const target=legacy.handler(canonical,name)[0];
-        if(previous[name]){
+        const exists=new RegExp('^Функция '+name+'\\(','m').test(source);
+        if(exists){
             const old=legacy.handler(source,name),hash=legacy.hash(old[0]);
-            if(hash!==previous[name] && hash!==legacy.hash(target))throw Error('В обработчике '+name+' есть неизвестные изменения. Нужна сверка; файл не создан.');
+            if(hash!==legacy.hash(target) && (hash!==previous[name] || (supplierInstalled && !['СчетПоставщикаДанные','СчетПоставщикаСоздатьПриход'].includes(name))))throw Error('В обработчике '+name+' есть неизвестные изменения. Нужна сверка; файл не создан.');
             source=source.slice(0,old.index)+target+source.slice(old.index+old[0].length);
         } else {
-            if(new RegExp('^Функция '+name+'\\(','m').test(source))throw Error('Имя обработчика уже занято: '+name);
+            if(['goodsget','goodspost','ЗаписатьШтрихкодТовара'].includes(name) || (supplierInstalled && !['СчетПоставщикаКлючСтроки','СчетПоставщикаСтрокиПоКлючу'].includes(name)))throw Error('Отсутствует обработчик: '+name);
             source=source.trimEnd()+'\n\n'+target+'\n';
         }
     }

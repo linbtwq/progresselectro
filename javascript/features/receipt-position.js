@@ -10,7 +10,7 @@ function receiptLineVisible(row) {
     const checked=receiptReadOnly() || receiptReviewed(row), quantity=receiptReceived(row);
     switch(receiptState.view){
         case 'checked':return checked;
-        case 'difference':return checked && (quantity===null || quantity!==row.expected);
+        case 'difference':return checked && (quantity===null || !!receiptDifference(row,quantity));
         case 'pending':return !checked;
         default:return true;
     }
@@ -24,9 +24,9 @@ function updateReceiptCounters({count,reviewed,differences}) {
     for(const label of document.querySelectorAll('[data-receipt-delta]')){
         const row=receiptState.data.lines.find(row=>row.line===Number(label.dataset.receiptDelta));
         const value=receiptReceived(row),checked=receiptReadOnly() || receiptReviewed(row);
-        const difference=value===null ? null : Number((value-row.expected).toFixed(3));
+        const difference=receiptDifference(row,value);
         label.textContent=!checked || difference===null ? '—' : (difference>0 ? '+' : '')+fmt(difference);
-        label.classList.toggle('is-mismatch',checked && difference!==0);
+        label.classList.toggle('is-mismatch',checked && (value===null || (difference!==null && difference!==0)));
         label.classList.toggle('is-match',checked && difference===0);
     }
 }
@@ -68,7 +68,7 @@ function renderReceiptPosition() {
     document.getElementById('receiptPosition').innerHTML=`
         <nav class="position-navigation" aria-label="Позиції накладної"><button type="button" data-position-action="previous" aria-label="Попередня позиція" ${index===0 ? 'disabled' : ''}>‹</button><span>Позиція <b>${index+1}</b> з <b>${data.lines.length}</b></span><button type="button" data-position-action="next" aria-label="Наступна позиція" ${index===data.lines.length-1 ? 'disabled' : ''}>›</button></nav>
         <div class="position-product"><span class="position-photo">${receiptThumbnailHtml(row)}</span><div><h2>${escapeHtml(row.name)}</h2>${article ? `<p class="position-article">Артикул: ${escapeHtml(article)}</p>` : ''}<p class="position-code">Код: ${escapeHtml(row.code || '—')}</p>${row.variant ? `<p class="workspace-note">${escapeHtml(row.variant)}</p>` : ''}<button type="button" class="position-details" data-position-action="details">Штрихкоди та інформація</button></div></div>
-        <div class="position-quantities"><div><span>К-сть очік., ${escapeHtml(row.unit||'од.')}</span><b class="position-expected">${fmt(row.expected)}</b></div><div><span>К-сть факт.</span><button type="button" id="positionActual" data-position-action="edit" aria-label="Ввести фактичну кількість" ${readonly ? 'disabled' : ''}>${fmt(receiptReceived(row))}</button></div><div><span>Розбіжність</span><b id="positionDifference">—</b></div></div>
+        <div class="position-quantities"><div><span>К-сть очік., ${escapeHtml(row.unit||'од.')}</span><b class="position-expected">${row.expected===null ? '—' : fmt(row.expected)}</b></div><div><span>К-сть факт.</span><button type="button" id="positionActual" data-position-action="edit" aria-label="Ввести фактичну кількість" ${readonly ? 'disabled' : ''}>${fmt(receiptReceived(row))}</button></div><div><span>Розбіжність</span><b id="positionDifference">—</b></div></div>
         <div class="position-capture"><div id="positionStatus" class="position-status" role="status" aria-live="polite"></div>
         <div id="positionCamera" class="position-camera" ${readonly ? 'hidden' : ''}><div id="positionCameraFallback" class="position-camera-fallback"><span id="positionCameraMessage">Вмикаємо камеру…</span><button type="button" data-position-action="scan">Повторити запуск камери</button></div></div></div>
         <div id="positionIdle" class="position-idle"><button type="button" data-position-action="edit" class="position-manual" ${readonly ? 'hidden' : ''}>Ввести кількість вручну</button></div>
@@ -83,11 +83,11 @@ function renderReceiptPosition() {
 function refreshReceiptPositionCounts() {
     const row=receiptPositionRow();if(!row)return;
     const checked=receiptReadOnly() || receiptReviewed(row),value=receiptReceived(row);
-    const difference=value===null ? null : Number((value-row.expected).toFixed(3));
+    const difference=receiptDifference(row,value);
     document.getElementById('positionActual').textContent=value===null ? '—' : fmt(value);
     const output=document.getElementById('positionDifference');
     output.textContent=!checked || difference===null ? '—' : (difference>0 ? '+' : '')+fmt(difference);
-    output.classList.toggle('is-mismatch',checked && difference!==0);
+    output.classList.toggle('is-mismatch',checked && (value===null || (difference!==null && difference!==0)));
     output.classList.toggle('is-match',checked && difference===0);
 }
 function setReceiptPositionMode(mode,message='') {
