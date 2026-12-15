@@ -11,6 +11,7 @@ async function renderReceiptRecents() {
         const items=user ? await recentReceiptItems(user) : [];
         if(user!==currentUser || seq!==receiptRecentSeq)return;
         section.hidden=!items.length;
+        document.getElementById('receiptRecentClear').hidden=!items.some(entry=>!entry.pending);
         const more=document.getElementById('receiptRecentMore');more.hidden=items.length<=3;more.ariaExpanded=String(receiptRecentsExpanded);more.textContent=receiptRecentsExpanded ? 'Згорнути' : 'Ще '+Math.max(0,items.length-3);
         list.innerHTML=(receiptRecentsExpanded ? items : items.slice(0,3)).map(entry=>`<button type="button" class="receipt-recent" data-recent-receipt="${escapeHtml(entry.id)}" data-source="${escapeHtml(entry.document.source_type||'preliminary')}"><span><strong>№ ${escapeHtml(entry.document.number)} · ${escapeHtml(entry.document.supplier||'Постачальник')}</strong><small class="${entry.pending ? 'receipt-recent-pending' : ''}">${entry.document.source_type==='supplier_invoice' ? 'Рахунок' : 'Попередня'} · ${entry.pending ? 'Є невідправлені дані' : receiptFinished(entry.document) ? 'Приймання завершено' : 'Нещодавно відкрито'}${entry.lineCount ? ' · '+entry.checked+' із '+entry.lineCount : ''}</small></span><span aria-hidden="true">›</span></button>`).join('');
     } catch {if(seq===receiptRecentSeq)section.hidden=true;}
@@ -414,6 +415,17 @@ function initReceipts() {
     document.getElementById('receiptList').addEventListener('click',event=>{const button=event.target.closest('[data-receipt]');if(button){const item=receiptState.list.find(row=>row.id===button.dataset.receipt);openReceipt(button.dataset.receipt,false,{sourceType:item?.source_type||'preliminary'});}});
     document.getElementById('receiptRecentList').addEventListener('click',event=>{const button=event.target.closest('[data-recent-receipt]');if(button)openReceipt(button.dataset.recentReceipt,false,{sourceType:button.dataset.source});});
     document.getElementById('receiptRecentMore').addEventListener('click',()=>{receiptRecentsExpanded=!receiptRecentsExpanded;renderReceiptRecents();});
+    document.getElementById('receiptRecentClear').addEventListener('click',async event=>{
+        const user=currentUser,button=event.currentTarget;
+        if(!user || button.disabled)return;
+        button.disabled=true;
+        try {
+            await clearReceiptRecents(user);
+            if(currentUser===user){receiptRecentsExpanded=false;await renderReceiptRecents();}
+        } catch {
+            if(currentUser===user)receiptMessage('Не вдалося очистити недавні документи.',true);
+        } finally {button.disabled=false;}
+    });
     document.getElementById('receiptBack').addEventListener('click',()=>{
         if(receiptState.saving || receiptState.review)return;
         if(typeof receiptPositionActive==='function' && receiptPositionActive()){leaveReceiptPosition('list');return;}

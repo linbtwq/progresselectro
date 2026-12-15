@@ -1,7 +1,8 @@
 // накладная хранится две недели; незавершённая приёмка остаётся до отправления
 const RECEIPT_KEEP_MS=14*86400000;
 const receiptCacheQueues=new Map();
-function receiptHasPendingDraft(id,user) {
+function receiptHasPendingDraft(id,user,document) {
+    if(document && receiptFinished(document))return false;
     const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null);
     return draft && draft.status!=='saved' && Object.keys(draft.values||{}).length>0;
 }
@@ -23,7 +24,15 @@ async function saveReceiptCache(data,user,downloaded=false) {
 async function markReceiptOpened(data,user) {
     return receiptCacheTask(user,async()=>{
         const key='receipts:index:'+user.id,index=await localDB.load(key)||{},id=data.document.id;
-        index[id]={...index[id],downloadedAt:index[id]?.downloadedAt||Date.now(),lastOpenedAt:Date.now(),document:data.document,lineCount:data.lines.length};
+        index[id]={...index[id],downloadedAt:index[id]?.downloadedAt||Date.now(),lastOpenedAt:Date.now(),hiddenFromRecents:false,document:data.document,lineCount:data.lines.length};
+        await localDB.save(key,index);
+    });
+}
+async function clearReceiptRecents(user) {
+    return receiptCacheTask(user,async()=>{
+        const key='receipts:index:'+user.id;
+        const index=await localDB.load(key)||{};
+        for(const entry of Object.values(index))entry.hiddenFromRecents=true;
         await localDB.save(key,index);
     });
 }
@@ -34,9 +43,9 @@ async function recentReceiptItems(user,limit=5) {
         const pending=!finished && draft?.status!=='saved' && Object.keys(draft?.values||{}).length>0;
         const checked=Object.values(draft?.values||{}).filter(value=>typeof receiptQuantity==='function' ? receiptQuantity(value)!==null : /^\d+(?:[.,]\d{0,3})?$/.test(String(value))).length;
         return {...entry,id,pending,checked:finished ? entry.lineCount : Math.min(checked,entry.lineCount||checked),lastUsed:Math.max(entry.lastOpenedAt||entry.downloadedAt||0,draft?.updatedAt||0)};
-    }).filter(entry=>entry.lastUsed && (entry.pending || Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS))
+    }).filter(entry=>entry.lastUsed && (entry.pending || (!entry.hiddenFromRecents && Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS)))
         .sort((a,b)=>Number(b.pending)-Number(a.pending)||b.lastUsed-a.lastUsed);
-    const selected=items.slice(0,Math.max(limit,items.filter(entry=>entry.pending).length));
+    const selected=items.slice(0,items.filter(entry=>entry.pending).length+limit);
     return Promise.all(selected.map(async(entry,position)=>{
         if(position<5 && !Number.isInteger(entry.lineCount)){
             const data=await localDB.load('receipt:v1:'+user.id+':'+entry.id);
@@ -56,10 +65,10 @@ async function pruneReceiptCache(user,now=Date.now()) {
             }
         }
         for(const [id,entry] of Object.entries(index)) {
-            if(now-entry.downloadedAt<RECEIPT_KEEP_MS || receiptHasPendingDraft(id,user))continue;
+            if(now-entry.downloadedAt<RECEIPT_KEEP_MS || receiptHasPendingDraft(id,user,entry.document))continue;
             await localDB.remove('receipt:v1:'+user.id+':'+id);
             const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null);
-            if(draft?.status==='saved')localStorage.removeItem('receiptDraft:'+user.id+':'+id);
+            if(draft && (draft.status==='saved' || receiptFinished(entry.document)))localStorage.removeItem('receiptDraft:'+user.id+':'+id);
             delete index[id];
         }
         await localDB.save(key,index);await localDB.remove('receipts:list:'+user.id);return index;
@@ -67,7 +76,7 @@ async function pruneReceiptCache(user,now=Date.now()) {
 }
 async function loadReceiptCache(id,user) {
     const index=await localDB.load('receipts:index:'+user.id)||{};
-    if(index[id] && Date.now()-index[id].downloadedAt>=RECEIPT_KEEP_MS && !receiptHasPendingDraft(id,user)){
+    if(index[id] && Date.now()-index[id].downloadedAt>=RECEIPT_KEEP_MS && !receiptHasPendingDraft(id,user,index[id].document)){
         await pruneReceiptCache(user);return undefined;
     }
     const data=await localDB.load('receipt:v1:'+user.id+':'+id);

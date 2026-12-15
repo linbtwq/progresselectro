@@ -15,6 +15,12 @@ assert.match(create,/Данные\.lines\.Количество\(\) <> Счет\.
 assert(create.indexOf('Приход = СчетПоставщикаПриход')<create.indexOf('СоздатьДокумент'),'existing receipt is checked under source lock before any creation');
 assert.match(create,/Если Проверка\.Проведен Тогда ВызватьИсключение/);assert.match(create,/ОтменитьТранзакцию/);assert.match(lookup,/СчетНаОплатуПоставщика = &Счет ИЛИ ДокументОснование = &Счет/);
 assert.match(create,/Проверка\[ПолеСвязи\] <> СсылкаСчета Или Проверка\.ДокументОснование <> СсылкаСчета/);
+const persisted=create.slice(create.indexOf('Проверка = СчетПоставщикаПриход'),create.indexOf('ЗафиксироватьТранзакцию'));
+assert.match(persisted,/Проверка\.Состав\.Количество\(\) <> Счет\.Состав\.Количество\(\)/);
+assert.match(persisted,/Проверка\.Услуги\.Количество\(\) <> Счет\.Услуги\.Количество\(\)/);
+assert.match(persisted,/Позиция\.КоличествоПоДаннымПоставщика <> Исходная\.Количество/);
+ assert.match(create,/Совпадает = Совпадает[^\n]+Позиция\.Характеристика = Исходная\.Характеристика/);
+ assert.equal((create.match(/Позиция\.Характеристика <> Исходная\.Характеристика/g)||[]).length,2);
 const list=handler(updated,'СчетаПоставщикаСписок')[0];assert.match(list,/Документ\.СчетНаОплатуПоставщика КАК Накладная/);assert.doesNotMatch(list,/Накладная\.Принят/);assert.match(list,/ПЕРВЫЕ 51/);
 const link=handler(updated,'СчетПоставщикаПолеСвязи')[0];assert.match(link,/Реквизит = Неопределено Тогда ВызватьИсключение/);assert.match(link,/СодержитТип/);
 console.log('PASS: guarded supplier module preparation, retained custom handlers, repeatability, new source routing, explicit unposted write, typed bill link, full-row validation, idempotency ordering and rollback postconditions');

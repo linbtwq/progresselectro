@@ -12,7 +12,8 @@ function prepare(input){
         const exists=new RegExp('^Функция '+name+'\\(','m').test(source);
         if(exists){
             const old=legacy.handler(source,name),hash=legacy.hash(old[0]);
-            if(hash!==legacy.hash(target) && (hash!==previous[name] || (supplierInstalled && !['СчетПоставщикаДанные','СчетПоставщикаСоздатьПриход'].includes(name))))throw Error('В обработчике '+name+' есть неизвестные изменения. Нужна сверка; файл не создан.');
+            const knownHashes=[previous[name]].flat();
+            if(hash!==legacy.hash(target) && (!knownHashes.includes(hash) || (supplierInstalled && !['СчетПоставщикаДанные','СчетПоставщикаСоздатьПриход'].includes(name))))throw Error('В обработчике '+name+' есть неизвестные изменения. Нужна сверка; файл не создан.');
             source=source.slice(0,old.index)+target+source.slice(old.index+old[0].length);
         } else {
             if(['goodsget','goodspost','ЗаписатьШтрихкодТовара'].includes(name) || (supplierInstalled && !['СчетПоставщикаКлючСтроки','СчетПоставщикаСтрокиПоКлючу'].includes(name)))throw Error('Отсутствует обработчик: '+name);
