@@ -2,6 +2,8 @@ const fs=require('node:fs'),path=require('node:path');
 const legacy=require('../receipts/prepare-quantities.cjs');
 const previous=require('./previous-hashes.json');
 const names=['goodsget','goodspost','ЗаписатьШтрихкодТовара','СчетПоставщикаПолеСвязи','СчетПоставщикаОбъект','СчетПоставщикаПриход','СчетПоставщикаКлючСтроки','СчетПоставщикаСтрокиПоКлючу','СчетПоставщикаДанные','СчетПоставщикаСоздатьПриход','СчетаПоставщикаСписок'];
+const stageHandlers=['СчетПоставщикаЭтапы','СчетПоставщикаОстатки','СчетПоставщикаЭтапДанные','СчетПоставщикаЗаписатьЭтап'];
+names.push(...stageHandlers);
 function prepare(input){
     const canonical=legacy.clean(fs.readFileSync(path.join(__dirname,'../Module.bsl'),'utf8'));
     let source=legacy.clean(input);
@@ -13,10 +15,10 @@ function prepare(input){
         if(exists){
             const old=legacy.handler(source,name),hash=legacy.hash(old[0]);
             const knownHashes=[previous[name]].flat();
-            if(hash!==legacy.hash(target) && (!knownHashes.includes(hash) || (supplierInstalled && !['СчетПоставщикаДанные','СчетПоставщикаСоздатьПриход'].includes(name))))throw Error('В обработчике '+name+' есть неизвестные изменения. Нужна сверка; файл не создан.');
+            if(hash!==legacy.hash(target) && !knownHashes.includes(hash))throw Error('В обработчике '+name+' есть неизвестные изменения. Нужна сверка; файл не создан.');
             source=source.slice(0,old.index)+target+source.slice(old.index+old[0].length);
         } else {
-            if(['goodsget','goodspost','ЗаписатьШтрихкодТовара'].includes(name) || (supplierInstalled && !['СчетПоставщикаКлючСтроки','СчетПоставщикаСтрокиПоКлючу'].includes(name)))throw Error('Отсутствует обработчик: '+name);
+            if(['goodsget','goodspost','ЗаписатьШтрихкодТовара'].includes(name) || (supplierInstalled && !['СчетПоставщикаКлючСтроки','СчетПоставщикаСтрокиПоКлючу',...stageHandlers].includes(name)))throw Error('Отсутствует обработчик: '+name);
             source=source.trimEnd()+'\n\n'+target+'\n';
         }
     }

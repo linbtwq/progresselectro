@@ -23,8 +23,10 @@
 // ============================================================
 
 function setConnectionStatus(isOnline) {
+    const restored=isOnline===true && connectionOnline!==true
     connectionOnline = isOnline
     renderStatus()
+    if(restored && typeof retryPendingReceiptStage==='function')retryPendingReceiptStage()
 }
 
 

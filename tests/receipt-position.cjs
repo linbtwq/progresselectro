@@ -8,17 +8,32 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     const row=(line,expected)=>({line,product_id:'p'+line,code:String(line),name:'Товар '+line,expected,quantity:expected,unit:'шт',barcodes:['code'+line]});
     const data={receipt_schema:1,acceptance_schema:1,revision:'v1',readonly:false,document:{id:'receipt',accepted:false},lines:[row(1,10),row(2,3)]};
     let cameraClosed=0,cameraResumed=0,navigated=null,confirm=false,posted=0;
+    let now=1000,tick,closeCamera;
     const ctx=vm.createContext({console,currentUser:user,goodsData:[],_goodsResults:[],goodsIndexBuilt:false,fmt:String,escapeHtml:String,
         navigator:{onLine:true},AbortController,document:{getElementById:element,querySelectorAll:()=>[],querySelector:()=>null},
         readJsonSafe:(key,fallback)=>drafts.has(key)?JSON.parse(drafts.get(key)):fallback,
         localStorage:{setItem:(key,value)=>drafts.set(key,value),removeItem:key=>drafts.delete(key)},
         localDB:{saveGoodsBarcodes:async()=>{}},saveReceiptCache:async()=>{},showConfirmDialog:async()=>confirm,
-        closeBarcodeScanner(){cameraClosed++;},getTopModal:()=>null,showToast(){},testData:data
+        Date:{now:()=>now},setInterval(callback){tick=callback;return 1;},clearInterval(){tick=null;},
+        closeBarcodeScanner(){cameraClosed++;const onClose=closeCamera;closeCamera=null;onClose?.();},getTopModal:()=>null,showToast(){},testData:data
     });
     for(const file of ['receipts','receipt-scanner','receipt-position'])vm.runInContext(fs.readFileSync('javascript/features/'+file+'.js','utf8'),ctx);
     const run=source=>vm.runInContext(source,ctx);
     const reset=()=>run('receiptState.data=testData;receiptState.values={};receiptState.savedValues={};receiptState.conflict=false;receiptState.saving=false;receiptState.review=false;receiptPositionState={user:currentUser,data:testData,line:1,mode:"idle",operation:"replace"};receiptScanFlow={user:currentUser,data:testData,history:[],sequence:0};receiptScanStep=null');
     ctx.renderReceiptLines=()=>{};reset();
+    data.lines[0].article='ART-001';
+    data.lines[1].article='ART-002';
+    const openMatch=ctx.openReceiptPositionMatch,scan=ctx.handleReceiptScan,chooseMatch=ctx.showReceiptScanChoice;
+    let manualLine,scanned,choices;
+    ctx.openReceiptPositionMatch=row=>{manualLine=row.line;};
+    ctx.handleReceiptScan=code=>{scanned=code;};
+    ctx.showReceiptScanChoice=(_code,rows,_unknown,_selecting,manual)=>{choices={lines:Array.from(rows,row=>row.line),manual};};
+    ctx.findReceiptPosition('2');assert.equal(manualLine,2,'manual code locates another invoice row');
+    ctx.findReceiptPosition('art-001');assert.equal(manualLine,1,'article search is case-insensitive');
+    ctx.findReceiptPosition('code2');assert.equal(scanned,'code2','known barcode keeps scan behavior');
+    data.lines[1].article='ART-001';
+    ctx.findReceiptPosition('ART-001');assert.deepEqual(choices,{lines:[1,2],manual:true});
+    Object.assign(ctx,{openReceiptPositionMatch:openMatch,handleReceiptScan:scan,showReceiptScanChoice:chooseMatch});
     ctx.receiptPositionScanned(data.lines[1],'code2');
     assert.equal(run('receiptPositionState.mode'),'wrong');assert.equal(Object.keys(run('receiptState.values')).length,0,'wrong item cannot alter actual quantities');
     assert(element('positionConfirm').disabled);
@@ -43,6 +58,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     confirm=true;await ctx.leaveReceiptPosition('next');assert.equal(navigated,2);assert.equal(run('receiptState.values[1]'),'0','leaving cannot apply an unconfirmed number');
     reset();ctx.openBarcodeScanner=async()=>ctx.receiptPositionScanned(data.lines[0],'code1');
     await ctx.startReceiptPositionCamera();assert.equal(run('receiptPositionState.mode'),'quantity','instant recognition must not be overwritten by camera fallback');
+    reset();
+    element('positionCamera').querySelector=()=>closeCamera ? {} : null;
+    ctx.openBarcodeScanner=async (_batch,_handler,options)=>{closeCamera=options.onClose;};
+    await ctx.startReceiptPositionCamera();
+    assert.equal(element('positionCameraTime').textContent,'60 с');
+    run('receiptState.values[1]="2"');
+    now+=59000;tick();
+    assert.equal(element('positionCameraTime').textContent,'1 с');
+    now+=1000;tick();
+    assert.equal(tick,null);
+    assert.equal(element('positionCameraStop').hidden,true);
+    assert.equal(run('receiptState.values[1]'),'2','camera timeout preserves quantities');
+    await ctx.startReceiptPositionCamera();
+    assert.equal(element('positionCameraTime').textContent,'60 с');
+    ctx.closeReceiptPosition();
+    assert.equal(tick,null,'leaving the position stops the camera timer');
+    element('positionCamera').querySelector=()=>null;
     reset();ctx.resumeReceiptCamera=()=>{cameraResumed++;};
     ctx.receiptRequest=async()=>{posted++;return {};};ctx.receiptResponse=async()=>({ok:true,barcodes:[{barcode:'NEW'}],scan_code:{barcode:'NEW',factor:1,variant_id:''}});
     run('receiptScanStep={mode:"barcode",code:"NEW",selected:testData.lines[0],busy:false}');

@@ -3,7 +3,7 @@ let receiptScanFlow=null, receiptScanStep=null;
 const emptyReceiptVariant=id=>!id || id==='00000000-0000-0000-0000-000000000000';
 function receiptScanActive() {
     return receiptScanFlow && currentUser===receiptScanFlow.user && receiptState.data===receiptScanFlow.data &&
-        !receiptReadOnly(receiptScanFlow.data) && !receiptState.saving && !receiptState.review && !document.getElementById('receiptsPage').hidden;
+        (typeof receiptCanEdit==='function' ? receiptCanEdit(receiptScanFlow.data) : !receiptReadOnly(receiptScanFlow.data)) && !receiptState.saving && !receiptState.review && !document.getElementById('receiptsPage').hidden;
 }
 function receiptBarcodeVariantMatches(row,code) {
     const mappings=(row.scan_codes||[]).filter(record=>record.barcode===code);
@@ -37,7 +37,7 @@ function stopReceiptScanning() {
     if(typeof closeReceiptPosition==='function')closeReceiptPosition(false);
 }
 function startReceiptScanning() {
-    if(!currentUser || !receiptState.data || receiptReadOnly() || receiptState.saving || receiptState.review || receiptState.conflict)return;
+    if(!currentUser || !receiptState.data || (typeof receiptCanEdit==='function' ? !receiptCanEdit() : receiptReadOnly()) || receiptState.saving || receiptState.review || receiptState.conflict)return;
     if(typeof openReceiptPosition==='function'){
         const row=receiptState.data.lines.find(row=>!receiptReviewed(row)) || receiptState.data.lines[0];
         if(row)openReceiptPosition(row.line);return;
@@ -130,12 +130,13 @@ function showReceiptCatalogNotice(code,message,mode) {
     document.getElementById('receiptScanContinue').hidden=false;
     openReceiptScanChoice();
 }
-function showReceiptScanChoice(code,matches,unknown,selecting=false) {
+function showReceiptScanChoice(code,matches,unknown,selecting=false,positionSearch=false) {
     if(unknown && !selecting && typeof receiptPositionActive==='function' && receiptPositionActive()){showReceiptPositionNotice(code,'Цей штрихкод не знайдено в каталозі.','unknown');return;}
     if(!(typeof receiptPositionActive==='function' && receiptPositionActive()))closeBarcodeScanner();
-    receiptScanStep={code,matches,unknown,mode:'select',selected:null,busy:false};
+    receiptScanStep={code,matches,unknown,positionSearch,mode:'select',selected:null,busy:false};
     document.getElementById('receiptScanTitle').textContent=unknown ? 'Новий штрихкод' : 'Оберіть товар';
     document.getElementById('receiptScanDescription').textContent=unknown ? 'Код '+code+' не знайдено в накладній. До якого товару його додати?' : 'Цей штрихкод є в кількох рядках. Оберіть потрібну характеристику й одиницю.';
+    if(positionSearch)document.getElementById('receiptScanDescription').textContent='Знайдено кілька позицій. Оберіть потрібний товар, характеристику й одиницю.';
     document.getElementById('receiptScanSearch').hidden=false;document.getElementById('receiptScanSearch').value='';
     document.getElementById('receiptScanQuantityBox').hidden=true;
     document.getElementById('receiptScanApply').hidden=true;
@@ -151,14 +152,15 @@ function openReceiptScanChoice() {
 function renderReceiptScanChoices() {
     if(!receiptScanStep || receiptScanStep.mode!=='select' || !receiptScanActive())return;
     const query=document.getElementById('receiptScanSearch').value.trim().toLowerCase();
-    const rows=(receiptScanStep.unknown ? receiptScanFlow.data.lines : receiptScanStep.matches).filter(row=>[row.name,row.code,row.variant,row.unit].join(' ').toLowerCase().includes(query));
+    const rows=(receiptScanStep.unknown ? receiptScanFlow.data.lines : receiptScanStep.matches).filter(row=>[row.name,row.code,row.article,row.variant,row.unit].join(' ').toLowerCase().includes(query));
     document.getElementById('receiptScanChoices').innerHTML=rows.slice(0,50).map(row=>`<button type="button" data-receipt-scan-row="${row.line}">${escapeHtml(row.name)}<small>${escapeHtml([row.code,row.variant,row.unit].filter(Boolean).join(' · '))} · по накладній ${fmt(row.expected)}</small></button>`).join('') || '<p class="workspace-note">Товарів не знайдено</p>';
     if(rows.length>50)document.getElementById('receiptScanChoices').insertAdjacentHTML('beforeend','<p class="workspace-note">Знайдіть потрібний товар за назвою або кодом</p>');
 }
 function chooseReceiptScanRow(line) {
     if(!receiptScanActive() || receiptScanStep?.busy)return;
     const row=receiptScanFlow.data.lines.find(item=>item.line===line);if(!row)return;
-    const {code,unknown}=receiptScanStep;
+    const {code,unknown,positionSearch}=receiptScanStep;
+    if(positionSearch){closeReceiptScanChoice();openReceiptPositionMatch(row);return;}
     if(unknown && typeof receiptPositionActive==='function' && receiptPositionActive() && receiptPositionState.line!==line){
         openReceiptPosition(line);receiptScanStep={code,unknown,busy:false};
     }

@@ -183,7 +183,7 @@
                 <div id="receiptListSection">
                     <section id="receiptRecentSection" class="receipt-recents" aria-labelledby="receiptRecentTitle" hidden><div class="receipt-recents-heading"><h2 id="receiptRecentTitle">Продовжити приймання</h2><div><button type="button" id="receiptRecentClear" aria-label="Очистити недавні документи" hidden>Очистити</button><button type="button" id="receiptRecentMore" aria-expanded="false" hidden>Ще</button></div></div><div id="receiptRecentList"></div></section>
                     <div class="workspace-actions"><button type="button" id="receiptListRefresh">Оновити список</button></div>
-                    <label class="receipt-acceptance-filter">Приймання<select id="receiptAcceptance"><option value="">Усі рахунки</option><option value="0">Очікують приймання</option><option value="1">Приход створено</option></select></label>
+                    <label class="receipt-acceptance-filter">Приймання<select id="receiptAcceptance"><option value="">Усі рахунки</option><option value="0">Очікують приймання</option><option value="1">Завершені</option></select></label>
                     <form id="receiptFilter" class="history-filters"><label><span id="receiptSearchLabel">Знайти рахунок</span><input type="search" id="receiptQuery" maxlength="80" placeholder="Номер або постачальник"></label><details class="receipt-period"><summary>Період</summary><div><label>Від<input type="date" id="receiptFrom" required></label><label>До<input type="date" id="receiptTo" required></label></div></details><button type="submit">Знайти</button></form>
                     <div id="receiptList"></div><button type="button" id="receiptListMore" class="action-btn btn-secondary" hidden>Показати ще</button>
                 </div>
@@ -192,6 +192,7 @@
                     <div id="receiptOverview">
                     <p id="receiptSupplier" class="receiving-supplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
                     <p id="receiptAcceptanceState" class="workspace-note receipt-accepted-label" role="status"></p>
+                    <button type="button" id="receiptContinue" class="action-btn" hidden>Продовжити прихід</button>
                     <div class="receiving-summary" id="receiptCounters" aria-label="Стан перевірки товарів">
                         <button type="button" data-receipt-view="all" aria-pressed="true"><span>Позицій</span><b id="receiptCountAll">0</b></button>
                         <button type="button" data-receipt-view="checked" aria-pressed="false"><span>Перевірено</span><b id="receiptCountChecked">0</b></button>
@@ -199,7 +200,7 @@
                         <button type="button" data-receipt-view="pending" aria-pressed="false"><span>Не перевірено</span><b id="receiptCountPending">0</b></button>
                     </div>
                     <div class="receipt-search"><input type="search" id="receiptLineSearch" placeholder="Знайти товар у накладній" aria-label="Знайти товар у накладній"></div>
-                    <p id="receiptProgress" class="workspace-note"></p><progress id="receiptCheckProgress" class="receipt-check-progress" max="1" value="0" aria-label="Перевірені позиції"></progress><div class="receiving-table-heading" aria-hidden="true"><span>Товар</span><span>Очік.</span><span>Факт.</span><span>Різн.</span></div><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
+                    <p id="receiptProgress" class="workspace-note"></p><progress id="receiptCheckProgress" class="receipt-check-progress" max="1" value="0" aria-label="Перевірені позиції"></progress><div class="receiving-table-heading" aria-hidden="true"><span>Товар</span><span id="receiptExpectedHeading">Очік.</span><span>Факт.</span><span>Різн.</span></div><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
                     <div class="receipt-save"><button type="button" id="receiptSave" class="action-btn" disabled>Зберегти в 1С</button></div>
                     </div>
                     <section id="receiptPosition" aria-label="Перевірка позиції накладної" hidden></section>

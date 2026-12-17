@@ -2,7 +2,8 @@
 const RECEIPT_KEEP_MS=14*86400000;
 const receiptCacheQueues=new Map();
 function receiptHasPendingDraft(id,user,document) {
-    if(document && receiptFinished(document))return false;
+    if(readJsonSafe('receiptOperation:'+user.id+':'+id,null))return true;
+    if(document && receiptFinished(document) && document.source_type!=='supplier_invoice')return false;
     const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null);
     return draft && draft.status!=='saved' && Object.keys(draft.values||{}).length>0;
 }
@@ -40,10 +41,10 @@ async function recentReceiptItems(user,limit=5) {
     const index=await localDB.load('receipts:index:'+user.id)||{};
     const items=Object.entries(index).map(([id,entry])=>{
         const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null),finished=receiptFinished(entry.document);
-        const pending=!finished && draft?.status!=='saved' && Object.keys(draft?.values||{}).length>0;
+        const pending=receiptHasPendingDraft(id,user,entry.document);
         const checked=Object.values(draft?.values||{}).filter(value=>typeof receiptQuantity==='function' ? receiptQuantity(value)!==null : /^\d+(?:[.,]\d{0,3})?$/.test(String(value))).length;
         return {...entry,id,pending,checked:finished ? entry.lineCount : Math.min(checked,entry.lineCount||checked),lastUsed:Math.max(entry.lastOpenedAt||entry.downloadedAt||0,draft?.updatedAt||0)};
-    }).filter(entry=>entry.lastUsed && (entry.pending || (!entry.hiddenFromRecents && Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS)))
+    }).filter(entry=>receiptVisible(entry.document) && entry.lastUsed && (entry.pending || (!entry.hiddenFromRecents && Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS)))
         .sort((a,b)=>Number(b.pending)-Number(a.pending)||b.lastUsed-a.lastUsed);
     const selected=items.slice(0,items.filter(entry=>entry.pending).length+limit);
     return Promise.all(selected.map(async(entry,position)=>{
@@ -84,8 +85,9 @@ async function loadReceiptCache(id,user) {
     if(data && !index[id])await saveReceiptCache(data,user,true);
     return data;
 }
-function receiptFinished(doc) {return doc.accepted===true || doc.has_receipt===true;}
-function receiptMatchesAcceptance(doc,filter) {return !filter || receiptFinished(doc)===(filter==='1');}
+function receiptFinished(doc) {return doc.closed===true || doc.accepted===true || doc.has_receipt===true;}
+function receiptVisible(doc) {return doc.closed!==true && doc.multiple_receipts!==true;}
+function receiptMatchesAcceptance(doc,filter) {return receiptVisible(doc) && (!filter || receiptFinished(doc)===(filter==='1'));}
 function receiptListCacheSignature(params) {return JSON.stringify([params.from,params.to,params.q,params.accepted||'','receipt-state-v3',params.source||'preliminary']);}
 async function loadReceiptListCache(user,params) {
     const queries=await localDB.load('receipts:queries:'+user.id)||{};
