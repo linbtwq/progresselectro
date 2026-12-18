@@ -65,5 +65,5 @@ jobs:
             echo "Release $tag already exists"
           else
             version=$(node -p 'JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/update-info.json","utf8")).versionName')
-            gh release create "$tag" "$RUNNER_TEMP/ProgresElectro.apk" "$RUNNER_TEMP/update-info.json" --target "$GITHUB_SHA" --title "Прогрес Електро $version" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+            gh release create "$tag" "$RUNNER_TEMP/ProgresElectro.apk" "$RUNNER_TEMP/update-info.json" "1c/Module.bsl#HTTP-модуль 1С (исходник проекта)" --target "$GITHUB_SHA" --title "Прогрес Електро $version" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
           fi

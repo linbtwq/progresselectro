@@ -19,8 +19,8 @@ async function renderReceiptRecents() {
 function receiptReadOnly(data=receiptState.data) {return data?.readonly===true || data?.document?.accepted===true || data?.missingStageSupport===true;}
 function receiptStage(data=receiptState.data) {return data?.partial_schema===1;}
 function receiptCanContinue(data=receiptState.data) {
-    return receiptStage(data) && (data.stageFinished || data.document.has_stages===true) &&
-        !receiptReadOnly(data) && !receiptStageOperation(data);
+    if(!receiptStage(data) || receiptReadOnly(data) || receiptStageOperation(data) || !data.lines.length)return false;
+    return data.stageFinished || (data.document.has_stages ?? data.lines.some(row=>row.received_before>0));
 }
 function receiptStageKey(data,user=currentUser) {return 'receiptOperation:'+user.id+':'+data.document.id;}
 function receiptStageOperation(data=receiptState.data,user=currentUser) {
@@ -212,7 +212,7 @@ async function loadReceiptList(more = false) {
     }
     finally { if (user === currentUser && seq === receiptListSeq) {button.disabled=false;refreshButton.disabled=false;refreshButton.textContent='Оновити список';} }
 }
-async function openReceipt(id, discard = false, {refresh = false,sourceType=receiptState.data?.document.id===id ? receiptSourceType() : 'preliminary'} = {}) {
+async function openReceipt(id, discard = false, {refresh = false,continuing = false,sourceType=receiptState.data?.document.id===id ? receiptSourceType() : 'preliminary'} = {}) {
     if (!currentUser || receiptState.saving || receiptState.review) return;
     ++receiptListSeq;receiptListAbort?.abort();
     document.getElementById('receiptListMore').disabled=false;
@@ -223,7 +223,22 @@ async function openReceipt(id, discard = false, {refresh = false,sourceType=rece
     if(!receiptState.data)receiptState.listScroll=previousScroll;
     receiptDocAbort?.abort(); receiptDocAbort=new AbortController();
     const reload=document.getElementById('receiptReload');reload.disabled=true;reload.textContent='Оновлюємо…';
-    receiptMessage('Завантажуємо накладну…');
+    const continueButton=document.getElementById('receiptContinue');
+    const continueLabel=document.getElementById('receiptContinueLabel');
+    const continueStatus=document.getElementById('receiptContinueStatus');
+    const report=(message,error=false)=>{
+        if(!continuing || !continueStatus || document.getElementById('receiptDocument').hidden){receiptMessage(message,error);return;}
+        continueStatus.textContent=message;
+        continueStatus.classList.toggle('receipt-error',error);
+    };
+    if(continueStatus)continueStatus.textContent='';
+    if(continuing && continueButton && continueLabel){
+        continueButton.setAttribute('aria-busy','true');
+        continueButton.disabled=true;
+        continueLabel.textContent='Оновлюємо залишки…';
+        updateReceiptSummary();
+        receiptMessage('');
+    }else receiptMessage('Завантажуємо накладну…');
     try {
         let shownCached=false;
         const showDocument=data=>{
@@ -273,7 +288,8 @@ async function openReceipt(id, discard = false, {refresh = false,sourceType=rece
         if (!queued && !receiptReadOnly(data) && !discard && draft && draft.status!=='saved' && draft.revision !== data.revision) {
             if(shownCached){receiptState.conflict=true;updateReceiptSummary();receiptMessage('Накладна змінилася в 1С. Натисніть «Оновити», щоб звірити нову версію. Введені кількості залишились на пристрої.',true);return;}
             const confirmed=await showConfirmDialog({title:'Накладна змінилася в 1С',message:'Завантажити актуальну версію? Незбережені кількості цієї накладної на пристрої буде скинуто.',okText:'Завантажити',cancelText:'Залишити'});
-            if (!confirmed || user !== currentUser || seq !== receiptDocSeq) return;
+            if (user !== currentUser || seq !== receiptDocSeq) return;
+            if (!confirmed){if(continuing)report('Чернетку збережено. Залишки не оновлено.');return;}
             localStorage.removeItem(draftKey);
         }
         if (discard) localStorage.removeItem(draftKey);
@@ -287,7 +303,8 @@ async function openReceipt(id, discard = false, {refresh = false,sourceType=rece
             else updateReceiptSummary();
         } else showDocument(data);
         updateReceiptListDocument(data.document);
-        receiptMessage(receiptReadOnly(data) ? '' : changedAfterSave ? 'Накладна змінилася в 1С після відправлення. Кількості потрібно звірити повторно.' : receiptState.draftStatus==='saved' && Object.keys(receiptState.values).length ? 'Кількості збережено в 1С.' : refresh ? 'Накладна актуальна.' : '');
+        if(continuing)report(data.conflict || (receiptReadOnly(data) ? receiptReadOnlyMessage(data) : '✓ Залишки оновлено. Вкажіть фактичну кількість.'),!!data.conflict);
+        else receiptMessage(receiptReadOnly(data) ? '' : changedAfterSave ? 'Накладна змінилася в 1С після відправлення. Кількості потрібно звірити повторно.' : receiptState.draftStatus==='saved' && Object.keys(receiptState.values).length ? 'Кількості збережено в 1С.' : refresh ? 'Накладна актуальна.' : '');
         await saveReceiptCache(data,user,true).catch(()=>{if(user===currentUser)receiptMessage('Накладна відкрита, але її не вдалося зберегти для роботи без інтернету.',true);});
         if(lockedWithDraft && user===currentUser && seq===receiptDocSeq)receiptMessage('Документ у 1С закритий для змін. Невідправлені кількості залишилися на пристрої.',true);
         if(queued && user===currentUser && seq===receiptDocSeq)await submitReceiptStage(true);
@@ -311,9 +328,16 @@ async function openReceipt(id, discard = false, {refresh = false,sourceType=rece
             }
             renderReceiptList();
         }
-        receiptMessage(error.message || 'Не вдалося відкрити накладну',true);
+        report(error.message || 'Не вдалося відкрити накладну',true);
     }
-    finally {if(user===currentUser && seq===receiptDocSeq){reload.disabled=false;reload.textContent='Оновити';}}
+    finally {
+        if(continuing && continueButton?.getAttribute('aria-busy')==='true'){
+            continueButton.removeAttribute('aria-busy');
+            if(continueLabel)continueLabel.textContent='Продовжити прихід';
+            if(user===currentUser)updateReceiptSummary();
+        }
+        if(user===currentUser && seq===receiptDocSeq){reload.disabled=false;reload.textContent='Оновити';}
+    }
 }
 function renderReceiptDocument() {
     const data=receiptState.data;
@@ -396,11 +420,12 @@ function updateReceiptSummary() {
     const count=data.lines.length;
     if(typeof updateReceiptCounters==='function')updateReceiptCounters({count,reviewed,differences});
     const continueButton=document.getElementById('receiptContinue');
-    if(continueButton){continueButton.hidden=!receiptCanContinue(data);continueButton.disabled=receiptState.saving || receiptState.review;}
+    const continuing=continueButton?.getAttribute?.('aria-busy')==='true';
+    if(continueButton){continueButton.hidden=!receiptCanContinue(data);continueButton.disabled=continuing || receiptState.saving || receiptState.review;}
     if(receiptStage(data)){
         const operation=receiptStageOperation(data),button=document.getElementById('receiptSave');
         button.hidden=!operation && (receiptReadOnly(data) || data.stageFinished);
-        button.disabled=receiptState.saving || receiptState.review || receiptState.conflict;
+        button.disabled=continuing || receiptState.saving || receiptState.review || receiptState.conflict;
         button.textContent=receiptState.saving ? 'Відправляємо…' : operation ? 'Повторити відправлення' : 'Створити попередній прихід';
         const done=data.completed_lines||0,total=data.total_lines??count;
         const historical=data.document.has_receipt===true;
@@ -598,7 +623,7 @@ function initReceipts() {
     if(typeof initReceiptPosition==='function')initReceiptPosition();
     document.getElementById('receiptSave').addEventListener('click',submitReceipt);
     document.getElementById('receiptContinue')?.addEventListener('click',()=>{
-        if(receiptCanContinue())openReceipt(receiptState.data.document.id,false,{refresh:true});
+        if(receiptCanContinue())openReceipt(receiptState.data.document.id,false,{refresh:true,continuing:true});
     });
     window.addEventListener('online',retryPendingReceiptStage);
 }

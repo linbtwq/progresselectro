@@ -1,6 +1,33 @@
 /* приёмка: таблица для сверки и отдельный экран под одну позицию */
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 #receiptDocument { --receiving-blue:#245f9f; --receiving-green:#29744d; }
+.receipt-stage-action { margin:14px 0 12px; }
+.receipt-stage-action:has(> button[hidden]):has(> p:empty) { display:none; }
+#receiptContinue:not([hidden]) {
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    width:100%; min-height:48px; padding:10px 14px; border-radius:12px;
+    text-align:left; transition:transform .12s, opacity .12s;
+}
+#receiptContinue:active:not(:disabled) { transform:scale(.985); }
+#receiptContinue[aria-busy="true"] { opacity:.75; cursor:progress; }
+.receipt-continue-icon::before { content:"→"; font-size:1.25rem; }
+#receiptContinue[aria-busy="true"] .receipt-continue-icon::before {
+    content:""; display:block; width:15px; height:15px; border:2px solid currentColor;
+    border-right-color:transparent; border-radius:50%; animation:receipt-progress-spin .8s linear infinite;
+}
+@keyframes receipt-progress-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) {
+    #receiptContinue { transition:none; }
+    #receiptContinue[aria-busy="true"] .receipt-continue-icon::before { animation:none; }
+}
+#receiptContinueStatus { margin:0; font-size:.82rem; line-height:1.45; color:var(--success); }
+#receiptContinueStatus:not(:empty) { margin-top:7px; }
+#receiptContinueStatus.receipt-error { color:var(--danger); }
+.receipt-work-panel { margin:0 0 12px; padding:10px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.receipt-work-panel .receiving-summary { margin:0 0 10px; max-width:none; }
+.receipt-work-panel .receipt-search { margin:0 0 10px; }
+.receipt-work-panel #receiptProgress { margin:0; }
+.receipt-work-panel .receipt-check-progress { margin:6px 0 0; }
 .receiving-header { display:flex; align-items:center; gap:12px; padding:15px 12px; margin:0 0 14px; border-radius:14px; background:#303d50; color:white; }
 .receiving-header > button { min-height:44px; min-width:40px; padding:7px; border:1px solid #ffffff2b; border-radius:10px; background:transparent; color:inherit; font-size:.75rem; }
 .receiving-header > button:first-child { font-size:1.5rem; border-color:transparent; }
