@@ -169,7 +169,7 @@ function chooseReceiptScanRow(line) {
         document.getElementById('receiptScanTitle').textContent='Додати додатковий код?';
         document.getElementById('receiptScanDescription').textContent=code+' → '+row.name+' · '+[row.variant,row.unit].filter(Boolean).join(' · ')+'. Код буде записано в 1С. Наявні штрихкоди залишаться.';
         document.getElementById('receiptScanSearch').hidden=true;document.getElementById('receiptScanChoices').replaceChildren();
-        const apply=document.getElementById('receiptScanApply');apply.hidden=false;apply.textContent='Додати код і продовжити';
+        const apply=document.getElementById('receiptScanApply');apply.hidden=false;apply.disabled=false;apply.textContent='Додати код і продовжити';
         document.getElementById('receiptScanContinue').hidden=true;
     } else {
         closeReceiptScanChoice();acceptReceiptScannedRow(row,code);

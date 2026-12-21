@@ -77,7 +77,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     element('positionCamera').querySelector=()=>null;
     reset();ctx.resumeReceiptCamera=()=>{cameraResumed++;};
     ctx.receiptRequest=async()=>{posted++;return {};};ctx.receiptResponse=async()=>({ok:true,barcodes:[{barcode:'NEW'}],scan_code:{barcode:'NEW',factor:1,variant_id:''}});
-    run('receiptScanStep={mode:"barcode",code:"NEW",selected:testData.lines[0],busy:false}');
+    element('receiptScanApply').disabled=true;
+    run('receiptScanStep={mode:"select",code:"NEW",unknown:true,busy:false}');
+    ctx.chooseReceiptScanRow(1);
+    assert.equal(element('receiptScanApply').disabled,false,'a new barcode does not inherit the disabled quantity button');
     await ctx.submitReceiptScanChoice();assert.equal(posted,1);assert.equal(cameraResumed,0,'saving a barcode must proceed to quantity entry');assert.equal(run('receiptPositionState.mode'),'quantity');
     assert.equal(element('positionQuantity').value,'');assert(element('positionConfirm').disabled);
     reset();let release;ctx.openBarcodeScanner=()=>new Promise(resolve=>release=resolve);
