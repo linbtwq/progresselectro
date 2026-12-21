@@ -40,7 +40,12 @@ function renderCatalogActivity(text, retry = false) {
     const activity = document.getElementById('offlineCatalogActivity');
     if (activity) activity.textContent = text;
     const button = document.getElementById('catalogRefreshBtn');
-    if (button && !button.disabled) button.textContent = retry ? 'Повторити оновлення' : 'Оновити каталог';
+    if (button && !button.disabled) setCatalogRefreshLabel(button, retry ? 'Повторити оновлення' : 'Оновити каталог');
+}
+
+function setCatalogRefreshLabel(button, label) {
+    (document.getElementById('catalogRefreshLabel') || button).textContent = label;
+    button.title = label;
 }
 
 // один каталог на пользователя обновляет только одна вкладка

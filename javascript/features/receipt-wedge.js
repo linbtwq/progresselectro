@@ -17,8 +17,36 @@ function receiptWedgeFrame(keys, intervals, end, settings) {
 
 function receiptWedgeCompact() {
     const handheld=/\b(pda|zebra|honeywell|datalogic|urovo|newland|chainway|sunmi)\b/i.test(navigator.userAgent);
-    document.documentElement.classList.toggle('receipt-wedge-mode',receiptWedgeSettings.mode==='wedge' ||
-        (receiptWedgeSettings.mode==='auto' && (receiptWedgeLearned || (handheld && innerWidth<=600))));
+    const classes = document.documentElement.classList;
+    const compact = receiptWedgeSettings.mode === 'wedge' ||
+        (receiptWedgeSettings.mode === 'auto' && (receiptWedgeLearned || (handheld && innerWidth <= 600)));
+    const changed = classes.contains('receipt-wedge-mode') !== compact;
+    classes.toggle('receipt-wedge-mode', compact);
+    if (changed) renderGoodsSearchPrompt();
+}
+
+function initReceiptWedgeViewport() {
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    let fullHeight = window.innerHeight;
+    let width = window.innerWidth;
+    let keyboardOpen = false;
+    const update = () => {
+        const height = Math.min(window.innerHeight, viewport?.height ?? window.innerHeight);
+        if (width !== window.innerWidth) {
+            width = window.innerWidth;
+            fullHeight = window.innerHeight;
+        }
+        fullHeight = Math.max(fullHeight, window.innerHeight);
+        const editing = document.activeElement?.matches('input:not([readonly]), textarea:not([readonly]), [contenteditable="true"]');
+        keyboardOpen = (editing || keyboardOpen) && fullHeight - height > 100;
+        root.classList.toggle('wedge-keyboard-open', keyboardOpen);
+        if (keyboardOpen) root.style.setProperty('--wedge-viewport-height', Math.floor(height) + 'px');
+        else root.style.removeProperty('--wedge-viewport-height');
+    };
+    window.addEventListener('resize', update);
+    viewport?.addEventListener('resize', update);
+    document.addEventListener('focusin', update);
 }
 
 function receiptWedgeSignal(ok) {
@@ -345,6 +373,7 @@ function initReceiptWedge() {
     });
     window.addEventListener('blur',reset);
     window.addEventListener('resize',receiptWedgeCompact);
+    initReceiptWedgeViewport();
     document.addEventListener('focusin',reset);
     document.addEventListener('keydown',event=>{
         const target=event.target,key=event.key;

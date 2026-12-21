@@ -32,6 +32,7 @@ svg { display: block; flex-shrink: 0; }
 .catalog-refresh { min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-heading); font-size: .78rem; font-weight: 600; }
 .catalog-refresh:active { background: var(--surface-2); }
 .catalog-refresh:disabled { color: var(--text-muted); }
+.catalog-refresh-icon { display: none; }
 .order-organization { margin: 8px 2px 14px; color: var(--text-muted); font-size: .875rem; line-height: 1.45; overflow-wrap: anywhere; }
 .workspace-scroll > .page-title, .workspace-scroll > .page-description { margin-inline: 2px; }
 .workspace-scroll > .page-description, .workspace-scroll > .page-title:has(+ [hidden]) { margin-bottom: 16px; }
@@ -108,4 +109,36 @@ input::placeholder { color: var(--text-muted); opacity: 1; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 .low-end *, .low-end *::before, .low-end *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+
+/* На ТЗД верхняя часть каталога оставляет место для выдачи. */
+.receipt-wedge-mode .app-wrapper { padding: 56px 8px 0; }
+.receipt-wedge-mode .top-bar { padding: 4px 8px; }
+.receipt-wedge-mode .app-brand { min-width: 0; font-size: .85rem; }
+.receipt-wedge-mode #catalogPage .welcome-screen { display: none; }
+.receipt-wedge-mode #catalogPage .top-area { padding: 4px 0; }
+.receipt-wedge-mode .app-wrapper:not(.has-results) #catalogPage .top-area { flex: 0 1 auto; }
+.receipt-wedge-mode #catalogPage .search-tools { gap: 4px; padding: 0; border: 0; background: transparent; }
+.receipt-wedge-mode #catalogPage .search-box { min-height: 44px; padding: 0 2px 0 8px; gap: 2px; }
+.receipt-wedge-mode #catalogPage .search-box input { font-size: 16px; }
+.receipt-wedge-mode #catalogPage .search-icon { display: none; }
+.receipt-wedge-mode #catalogPage button:is(#scanBtn, #goodsSearchFieldControl, #numericToggle, #searchClear) {
+    width: 44px; min-width: 44px; min-height: 44px; padding: 0; flex: 0 0 44px;
+}
+.receipt-wedge-mode #scanBtn { font-size: 0; }
+.receipt-wedge-mode .offline-catalog-bar { flex-wrap: nowrap; gap: 4px; padding: 0 0 4px; }
+.receipt-wedge-mode .offline-catalog-status { min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
+.receipt-wedge-mode .catalog-refresh { display: grid; place-items: center; position: relative; width: 44px; min-width: 44px; padding: 0; }
+.receipt-wedge-mode .catalog-refresh-icon { display: block; }
+.receipt-wedge-mode .catalog-refresh:disabled .catalog-refresh-icon { animation: spin 1s linear infinite; opacity: .65; }
+.receipt-wedge-mode #catalogRefreshLabel { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.receipt-wedge-mode #catalogPage .search-source-note { padding: 6px 8px; }
+.receipt-wedge-mode .catalog-nav button { min-height: 44px; padding-inline: 1px; font-size: .65rem; overflow-wrap: anywhere; }
+.receipt-wedge-mode.photo-ui #catalogPage .goods-card { grid-template-columns: 32px minmax(0, 1fr) auto; min-height: 62px; padding: 6px 8px; gap: 6px; }
+.receipt-wedge-mode.photo-ui #catalogPage .goods-thumbnail { width: 32px; height: 32px; }
+.receipt-wedge-mode.photo-ui #catalogPage .goods-thumbnail svg { width: 19px; height: 19px; }
+
+.receipt-wedge-mode.wedge-keyboard-open body { height: var(--wedge-viewport-height); }
+.receipt-wedge-mode.wedge-keyboard-open .catalog-nav,
+.receipt-wedge-mode.wedge-keyboard-open .back-to-top,
+.receipt-wedge-mode.wedge-keyboard-open #catalogPage .offline-catalog-bar { display: none; }
 .is-hidden *, .is-hidden *::before, .is-hidden *::after { animation-play-state: paused !important; }

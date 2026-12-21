@@ -34,5 +34,37 @@ const vm=require('node:vm');
     await context.enqueueReceiptWedge('00123456');
     assert.equal(quantity,2,'scans cannot exceed the open amount');
     assert.match(notice.textContent,/Перевищено/);
+    const events = new Map(), css = new Map(), classes = new Map();
+    const listen = target => (event, callback) => events.set(target + ':' + event, callback);
+    const viewport = {height: 618, addEventListener: listen('visual')};
+    const window = {innerHeight: 618, innerWidth: 361, visualViewport: viewport, addEventListener: listen('window')};
+    const document = {
+        activeElement: null,
+        addEventListener: listen('document'),
+        documentElement: {
+            classList: {toggle: (name, active) => classes.set(name, active)},
+            style: {setProperty: (name, value) => css.set(name, value), removeProperty: name => css.delete(name)}
+        }
+    };
+    Object.assign(context, {window, document});
+    context.initReceiptWedgeViewport();
+    document.activeElement = {matches: () => true};
+    events.get('document:focusin')();
+    assert.equal(classes.get('wedge-keyboard-open'), false, 'hardware input focus alone does not hide navigation');
+    viewport.height = 315;
+    events.get('visual:resize')();
+    assert.equal(classes.get('wedge-keyboard-open'), true);
+    assert.equal(css.get('--wedge-viewport-height'), '315px');
+    document.activeElement = null;
+    viewport.height = 618;
+    events.get('visual:resize')();
+    assert.equal(classes.get('wedge-keyboard-open'), false);
+    assert.equal(css.has('--wedge-viewport-height'), false);
+    window.visualViewport = undefined;
+    context.initReceiptWedgeViewport();
+    document.activeElement = {matches: () => true};
+    window.innerHeight = 315;
+    events.get('window:resize')();
+    assert.equal(classes.get('wedge-keyboard-open'), true, 'WebView resizing the layout viewport also works');
     console.log('PASS: HID frames, timing, suffixes, leading zeros, GS1, consecutive scans and quantity limits');
 })().catch(error=>{console.error(error);process.exitCode=1;});

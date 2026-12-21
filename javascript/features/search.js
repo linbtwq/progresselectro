@@ -19,13 +19,21 @@ function validGoodsSearchField(field) {return ['name','code','barcode'].includes
 function setGoodsSearchField(field, persist=true) {
     _goodsSearchField=validGoodsSearchField(field);
     const labels={all:'Усюди',name:'Назва',code:'Код',barcode:'Штрихкод (повний)'};
-    const placeholders={all:'Назва, код або штрихкод',name:'Назва товару',code:'Код або його частина',barcode:'Повний штрихкод'};
     const select=document.getElementById('goodsSearchField'),control=document.getElementById('goodsSearchFieldControl');
     if(select)select.value=_goodsSearchField;
     if(control){control.dataset.filtered=String(_goodsSearchField!=='all');control.title='Шукати: '+labels[_goodsSearchField];control.setAttribute('aria-label',control.title);}
-    const input=document.getElementById('goodsSearch');
-    if(input){input.placeholder=placeholders[_goodsSearchField];input.setAttribute('aria-label',placeholders[_goodsSearchField]);}
+    renderGoodsSearchPrompt();
     if(persist)try{localStorage.setItem('catalogSearchField',_goodsSearchField);}catch{}
+}
+
+function renderGoodsSearchPrompt() {
+    const input = document.getElementById('goodsSearch');
+    if (!input) return;
+    const prompts = {all:'Назва, код або штрихкод', name:'Назва товару', code:'Код або його частина', barcode:'Повний штрихкод'};
+    const compactPrompts = {all:'Пошук товару', name:'Назва товару', code:'Код товару', barcode:'Штрихкод'};
+    const compact = document.documentElement?.classList.contains('receipt-wedge-mode');
+    input.placeholder = (compact ? compactPrompts : prompts)[_goodsSearchField];
+    input.setAttribute('aria-label', prompts[_goodsSearchField]);
 }
 
 function initGoodsSearchFieldMenu() {

@@ -39,7 +39,7 @@ async function manualRefresh() {
     manualRefreshPending = true;
     if (button) {
         button.disabled = true;
-        button.textContent = 'Оновлюємо…';
+        setCatalogRefreshLabel(button, 'Оновлюємо…');
     }
     try {
         const outcome = await loadGoodsData({silent: true, manual: true});
@@ -61,7 +61,7 @@ async function manualRefresh() {
         manualRefreshPending = false;
         if (button) {
             button.disabled = false;
-            button.textContent = document.getElementById('offlineCatalogActivity')?.textContent && !isLoading ? 'Повторити оновлення' : 'Оновити каталог';
+            setCatalogRefreshLabel(button, document.getElementById('offlineCatalogActivity')?.textContent && !isLoading ? 'Повторити оновлення' : 'Оновити каталог');
         }
     }
 }
