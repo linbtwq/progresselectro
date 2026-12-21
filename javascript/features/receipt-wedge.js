@@ -16,7 +16,7 @@ function receiptWedgeFrame(keys, intervals, end, settings) {
 }
 
 function receiptWedgeCompact() {
-    const handheld=/\b(zebra|honeywell|datalogic|urovo|newland|chainway|sunmi)\b/i.test(navigator.userAgent);
+    const handheld=/\b(pda|zebra|honeywell|datalogic|urovo|newland|chainway|sunmi)\b/i.test(navigator.userAgent);
     document.documentElement.classList.toggle('receipt-wedge-mode',receiptWedgeSettings.mode==='wedge' ||
         (receiptWedgeSettings.mode==='auto' && (receiptWedgeLearned || (handheld && innerWidth<=600))));
 }
@@ -54,6 +54,13 @@ function receiptWedgeCandidates(code) {
         if(gs1[1].startsWith('00'))result.push(gs1[1].slice(2));
     }
     return result;
+}
+
+function receiptDiagnosticMessage(keys,text,intent) {
+    if(text)return 'Штрихкод отримано через текстовий ввід.';
+    if(intent)return 'Штрихкод отримано через Intent.';
+    if(keys.some(key=>key.startsWith('Unidentified')))return 'Надійшла клавіша Unidentified. Штрихкод ще не отримано.';
+    return keys.length ? 'Клавіші надходять. Очікуємо дані штрихкоду.' : 'Проскануйте код.';
 }
 
 async function enqueueReceiptWedge(code) {
@@ -108,6 +115,8 @@ function initReceiptWedge() {
     const fields={mode:'wedgeMode',end:'wedgeEnd',delay:'wedgeDelay',prefix:'wedgePrefix',suffix:'wedgeSuffix'};
     const report=document.getElementById('wedgeReport');
     const test=document.getElementById('wedgeTest');
+    const testInput=document.getElementById('wedgeTestInput');
+    const receiptInput=document.getElementById('receiptWedgeInput');
     const settings=document.getElementById('settingsMenu');
     const actions={none:'Без дії',search:'Пошук у рахунку',manual:'Ввести кількість',continue:'Продовжити прихід'};
     for(const key of ['F1','F2','F3']){
@@ -124,12 +133,145 @@ function initReceiptWedge() {
     try{Object.assign(receiptWedgeSettings,JSON.parse(localStorage.getItem('receiptWedgeSettings'))||{});}catch(error){}
     render();
     let keys=[],intervals=[],previousAt=0,timer=null,testing=false,suffixAt=-Infinity;
+    let diagnosticKeys=[], diagnosticText='', diagnosticEnd='', diagnosticIntervals=[], diagnosticIntent='';
     const reset=()=>{clearTimeout(timer);timer=null;keys=[];intervals=[];previousAt=0;};
     const save=()=>{
         try{localStorage.setItem('receiptWedgeSettings',JSON.stringify(receiptWedgeSettings));}
         catch(error){report.textContent='Не вдалося зберегти налаштування на пристрої.';}
     };
     const testActive=()=>testing && panel.open && settings.classList.contains('active');
+    const showTestReport=()=>{
+        report.textContent=[receiptDiagnosticMessage(diagnosticKeys,diagnosticText,diagnosticIntent),
+            diagnosticText && 'Дані вводу: '+JSON.stringify(diagnosticText),
+            diagnosticIntent && 'Дані Intent: '+JSON.stringify(diagnosticIntent),
+            diagnosticEnd && 'Завершення: '+diagnosticEnd,
+            diagnosticIntervals.length && 'Інтервали, мс: '+diagnosticIntervals.join(', '),
+            diagnosticKeys.length && 'Клавіші: '+diagnosticKeys.join(' · '),
+            'Екран: '+innerWidth+'×'+innerHeight].filter(Boolean).join('\n');
+    };
+    const nativeStatus=document.getElementById('wedgeNativeStatus');
+    const usbRefresh=document.getElementById('wedgeUsbRefresh');
+    const usbDevice=document.getElementById('wedgeUsbDevice');
+    const usbProbe=document.getElementById('wedgeUsbProbe');
+    const intentTest=document.getElementById('wedgeIntentTest');
+    const capacitor=window.Capacitor;
+    const native=capacitor?.isPluginAvailable?.('ScannerDiagnostics') ? capacitor.Plugins.ScannerDiagnostics : null;
+    usbRefresh.disabled=!native;
+    intentTest.disabled=!native;
+    nativeStatus.textContent=native ? 'Оновіть список USB або запустіть тест Intent.' : 'USB та Intent доступні в Android-застосунку.';
+    const inspectUsb=async()=>{
+        try{
+            const info=await native.snapshot();
+            usbDevice.replaceChildren();
+            for(const item of info.devices){
+                const access=item.permission ? 'доступ є' : 'потрібен дозвіл';
+                usbDevice.add(new Option(item.id+' · '+access,item.device));
+            }
+            usbProbe.disabled=!info.devices.length;
+            nativeStatus.textContent=info.model+' · Android '+info.android+'\nUSB Host: '+(info.usbHost ? 'так' : 'ні')+
+                '\n'+(info.devices.length ? info.devices.map(item=>item.id+' · класи: '+item.classes.join(', ')+' · доступ: '+(item.permission ? 'так' : 'ні')).join('\n') : 'Підключених USB-пристроїв не видно.')+
+                '\nВнутрішній послідовний порт цією перевіркою не визначається.';
+        }catch(error){nativeStatus.textContent='Не вдалося прочитати стан USB.';}
+    };
+    usbRefresh.addEventListener('click',inspectUsb);
+    usbProbe.addEventListener('click',async()=>{
+        usbProbe.disabled=true;
+        nativeStatus.textContent='Перевіряємо USB. Проскануйте код протягом 5 секунд.';
+        try{
+            const result=await native.probeUsb({device:usbDevice.value});
+            nativeStatus.textContent=({
+                requested:'Підтвердьте дозвіл Android, а потім натисніть «Оновити список USB».',
+                opened:'USB відкрився. Для читання штрихкодів потрібен протокол або драйвер цього сканера.',
+                unavailable:'Android не зміг відкрити USB-пристрій.',
+                occupied:'Інтерфейс CDC зайнятий або недоступний.',
+                noSample:'Інтерфейс CDC відкрився. За 5 секунд даних не отримано.',
+                sample:'Отримано USB-дані, байтів: '+result.byteCount+'\nЗразок: '+JSON.stringify(result.sample)
+            })[result.state];
+        }catch(error){nativeStatus.textContent=error.message;}
+        finally{usbProbe.disabled=false;}
+    });
+    let intentListener=null,intentTimeout=null,intentSession=0;
+    const stopIntent=()=>{
+        ++intentSession;
+        clearTimeout(intentTimeout);
+        if(intentListener){intentListener.remove().catch(()=>{});intentListener=null;}
+        if(native)native.stopIntentTest().catch(()=>{});
+        intentTest.disabled=!native;
+    };
+    intentTest.addEventListener('click',async()=>{
+        const action=document.getElementById('wedgeIntentAction').value.trim();
+        const extra=document.getElementById('wedgeIntentExtra').value.trim();
+        stopIntent();
+        const session=intentSession;
+        intentTest.disabled=true;
+        diagnosticIntent='';
+        try{
+            const listener=await native.addListener('intentSample',sample=>{
+                if(session!==intentSession || !settings.classList.contains('active'))return;
+                diagnosticIntent=sample.code;
+                nativeStatus.textContent=sample.code ? 'Отримано штрихкод через Intent · '+sample.action :
+                    'Intent отримано, але в указаному ключі немає текстового штрихкоду.';
+                if(sample.code)showTestReport();
+            });
+            if(session!==intentSession){await listener.remove();return;}
+            intentListener=listener;
+            await native.startIntentTest({action,extra});
+            if(session!==intentSession)return;
+            nativeStatus.textContent='Очікуємо Intent. Проскануйте товар.';
+            intentTimeout=setTimeout(()=>{
+                stopIntent();
+                if(!diagnosticIntent)nativeStatus.textContent='Тест завершено. Штрихкод через Intent не отримано.';
+            },60000);
+        }catch(error){if(session===intentSession){stopIntent();nativeStatus.textContent=error.message;}}
+    });
+    new MutationObserver(()=>{
+        if(!settings.classList.contains('active')){
+            stopIntent();
+            if(testing)test.click();
+        }
+    }).observe(settings,{attributes:true,attributeFilter:['class']});
+    document.getElementById('wedgeCopyReport').addEventListener('click',async()=>{
+        const text=[report.textContent,nativeStatus.textContent].filter(Boolean).join('\n\n');
+        if(!text)return;
+        try{await copyGoodsBarcode(text,panel);showToast('Звіт скопійовано');}
+        catch(error){showToast(error.message,true);}
+    });
+    // Некоторые Android-сканеры вставляют текст через IME без полезного keydown.
+    for(const input of [testInput,receiptInput]){
+        let textTimer=null,composing=false;
+        const diagnostic=input===testInput;
+        const active=()=>diagnostic ? testActive() : receiptWedgeAvailable();
+        const finishText=end=>{
+            clearTimeout(textTimer);textTimer=null;
+            if(composing || !active() || !input.value)return false;
+            const raw=input.value;
+            const frame=receiptWedgeFrame(Array.from(raw),[],end,receiptWedgeSettings);
+            input.value='';
+            if(diagnostic){
+                diagnosticText=raw;
+                diagnosticEnd=end+(frame ? '' : ' · перевірте налаштування завершення');
+                showTestReport();
+            }else if(frame)enqueueReceiptWedge(frame.code);
+            else document.getElementById('receiptWedgeNotice').textContent='Код не розпізнано. Перевірте налаштування ТЗД.';
+            return !!frame;
+        };
+        const scheduleText=()=>{
+            clearTimeout(textTimer);
+            if(composing || !active())return;
+            const suffix=receiptWedgeSettings.suffix;
+            if(suffix && input.value.endsWith(suffix) && ['auto','suffix'].includes(receiptWedgeSettings.end))finishText('suffix');
+            else if(['auto','idle'].includes(receiptWedgeSettings.end))textTimer=setTimeout(()=>finishText('idle'),receiptWedgeSettings.delay);
+        };
+        input.addEventListener('input',scheduleText);
+        input.addEventListener('compositionstart',()=>{composing=true;clearTimeout(textTimer);});
+        input.addEventListener('compositionend',()=>{composing=false;scheduleText();});
+        input.addEventListener('keydown',event=>{
+            if(event.isComposing || composing)return;
+            const end=event.key==='Enter' || event.keyCode===13 ? 'Enter' : event.key==='Tab' || event.keyCode===9 ? 'Tab' : '';
+            if(end && finishText(end))event.preventDefault();
+        });
+        input.addEventListener('blur',()=>{clearTimeout(textTimer);input.value='';composing=false;});
+    }
     const finish=end=>{
         const frame=receiptWedgeFrame(keys,intervals,end,receiptWedgeSettings);
         if(testActive() && keys.length){
@@ -149,9 +291,13 @@ function initReceiptWedge() {
     });
     test.addEventListener('click',()=>{
         testing=!testing;reset();test.textContent=testing ? 'Завершити тест' : 'Почати тест сканера';
-        report.textContent=testing ? 'Проскануйте код або натисніть фізичну клавішу.\n'+navigator.userAgent+
-            '\nЕкран: '+innerWidth+'×'+innerHeight+' · звук: '+(window.AudioContext||window.webkitAudioContext ? 'так' : 'ні')+
-            ' · вібрація: '+(navigator.vibrate ? 'так' : 'ні') : '';
+        document.getElementById('wedgeTestField').hidden=!testing;
+        document.getElementById('wedgeBrowserInfo').textContent=navigator.userAgent;
+        if(testing){
+            diagnosticKeys=[];diagnosticText='';diagnosticEnd='';diagnosticIntervals=[];diagnosticIntent='';
+            testInput.focus();
+        }
+        showTestReport();
     });
     document.getElementById('wedgeSignal').addEventListener('click',()=>receiptWedgeSignal(true));
     const manual=document.getElementById('receiptWedgeManual');
@@ -168,6 +314,14 @@ function initReceiptWedge() {
     document.addEventListener('focusin',reset);
     document.addEventListener('keydown',event=>{
         const target=event.target,key=event.key;
+        if(testActive() && target===testInput && !event.repeat && diagnosticKeys.length<48){
+            const previous=previousAt, now=performance.now();
+            if(previous)diagnosticIntervals.push(Math.round(now-previous));
+            previousAt=now;
+            diagnosticKeys.push((key||'Unidentified')+' ['+(event.code||'–')+'/'+event.keyCode+']');
+            showTestReport();
+            return;
+        }
         if(typeof key!=='string')return;
         if(event.isComposing || (target.closest && target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))){reset();return;}
         if(!testActive() && !receiptWedgeAvailable()){reset();return;}

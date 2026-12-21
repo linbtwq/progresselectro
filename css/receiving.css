@@ -190,9 +190,15 @@ body.dark-theme .position-scan, html.dark-theme-boot .position-scan, body.dark-t
 .wedge-settings { padding:10px 12px; border-bottom:1px solid var(--border); }
 .wedge-settings summary { cursor:pointer; min-height:36px; }
 .wedge-settings label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:5px 0; }
+.wedge-settings label[hidden] { display:none; }
 .wedge-settings input, .wedge-settings select { width:56%; min-width:0; min-height:40px; }
 .wedge-settings button { min-height:44px; margin:4px 3px 0 0; }
 .wedge-settings pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.8rem; }
+#wedgeBrowserInfo { display:block; overflow-wrap:anywhere; color:var(--text-muted); }
+#wedgeNativeStatus { white-space:pre-line; overflow-wrap:anywhere; }
+.receipt-wedge-input { display:none; }
+.receipt-wedge-mode .receipt-wedge-input { display:grid; gap:4px; margin-bottom:8px; font-size:.82rem; }
+.receipt-wedge-input input { box-sizing:border-box; min-width:0; width:100%; min-height:44px; padding:7px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); }
 .receipt-wedge-mode #receiptDocument .receiving-header { margin-bottom:6px; padding:6px 8px; }
 .receipt-wedge-mode #receiptDocument .receipt-work-panel { padding:6px; margin-bottom:6px; }
 .receipt-wedge-mode #receiptLines .receiving-row { padding:5px; }

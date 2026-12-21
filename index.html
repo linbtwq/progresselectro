@@ -98,9 +98,21 @@
             <label>Суфікс <input id="wedgeSuffix" maxlength="24" autocomplete="off"></label>
             <div id="wedgeShortcuts"></div>
             <button type="button" id="wedgeTest">Почати тест сканера</button>
+            <label id="wedgeTestField" hidden>Тестовий ввід <input id="wedgeTestInput" type="text" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
             <button type="button" id="wedgeSignal">Перевірити звук і вібрацію</button>
             <button type="button" id="wedgeReset">Скинути налаштування ТЗД</button>
             <pre id="wedgeReport" role="status"></pre>
+            <button type="button" id="wedgeCopyReport">Скопіювати звіт</button>
+            <details><summary>USB та Intent</summary>
+                <p id="wedgeNativeStatus" class="workspace-note" role="status"></p>
+                <button type="button" id="wedgeUsbRefresh">Оновити список USB</button>
+                <label>USB-пристрій <select id="wedgeUsbDevice"></select></label>
+                <button type="button" id="wedgeUsbProbe" disabled>Перевірити доступ до USB</button>
+                <label>Дія Intent <input id="wedgeIntentAction" maxlength="160" autocomplete="off" spellcheck="false"></label>
+                <label>Ключ штрихкоду <input id="wedgeIntentExtra" maxlength="160" autocomplete="off" spellcheck="false"></label>
+                <button type="button" id="wedgeIntentTest">Слухати Intent 60 с</button>
+            </details>
+            <details><summary>Відомості про браузер</summary><small id="wedgeBrowserInfo"></small></details>
         </details>
         <p class="settings-section">Застосунок</p>
         <a id="downloadApkLink" class="menu-item" href="https://github.com/linbtwq/progresselectro/releases/latest/download/ProgresElectro.apk">
@@ -212,6 +224,7 @@
                     </div>
                     <div class="receipt-work-panel">
                     <button type="button" id="receiptWedgeManual">Ввести штрихкод вручну</button>
+                    <label class="receipt-wedge-input">Ввід зі сканера <input id="receiptWedgeInput" type="text" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Торкніться й скануйте"></label>
                     <div class="receiving-summary" id="receiptCounters" aria-label="Стан перевірки товарів">
                         <button type="button" data-receipt-view="all" aria-pressed="true"><span>Позицій</span><b id="receiptCountAll">0</b></button>
                         <button type="button" data-receipt-view="checked" aria-pressed="false"><span>Перевірено</span><b id="receiptCountChecked">0</b></button>
