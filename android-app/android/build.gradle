@@ -20,6 +20,14 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
+        // Maven Central mirror for the Android unit test dependencies.
+        maven {
+            url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+            content {
+                includeGroup 'junit'
+                includeGroup 'org.hamcrest'
+            }
+        }
         mavenCentral()
     }
 }
