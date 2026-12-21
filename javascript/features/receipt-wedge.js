@@ -63,6 +63,16 @@ function receiptDiagnosticMessage(keys,text,intent) {
     return keys.length ? 'Клавіші надходять. Очікуємо дані штрихкоду.' : 'Проскануйте код.';
 }
 
+function summarizeDiagnosticKeys(keys) {
+    const groups=[];
+    for(const key of keys){
+        const last=groups[groups.length-1];
+        if(last && last.key===key)last.count++;
+        else groups.push({key,count:1});
+    }
+    return groups.map(item=>item.count>1 ? item.key+' ×'+item.count : item.key).join(' · ');
+}
+
 async function enqueueReceiptWedge(code) {
     if(!receiptWedgeAvailable() || typeof code!=='string' || !code)return;
     const notice=document.getElementById('receiptWedgeNotice');
@@ -133,7 +143,7 @@ function initReceiptWedge() {
     try{Object.assign(receiptWedgeSettings,JSON.parse(localStorage.getItem('receiptWedgeSettings'))||{});}catch(error){}
     render();
     let keys=[],intervals=[],previousAt=0,timer=null,testing=false,suffixAt=-Infinity;
-    let diagnosticKeys=[], diagnosticText='', diagnosticEnd='', diagnosticIntervals=[], diagnosticIntent='';
+    let diagnosticKeys=[], androidKeys=[], diagnosticText='', diagnosticEnd='', diagnosticIntervals=[], diagnosticIntent='';
     const reset=()=>{clearTimeout(timer);timer=null;keys=[];intervals=[];previousAt=0;};
     const save=()=>{
         try{localStorage.setItem('receiptWedgeSettings',JSON.stringify(receiptWedgeSettings));}
@@ -146,7 +156,8 @@ function initReceiptWedge() {
             diagnosticIntent && 'Дані Intent: '+JSON.stringify(diagnosticIntent),
             diagnosticEnd && 'Завершення: '+diagnosticEnd,
             diagnosticIntervals.length && 'Інтервали, мс: '+diagnosticIntervals.join(', '),
-            diagnosticKeys.length && 'Клавіші: '+diagnosticKeys.join(' · '),
+            diagnosticKeys.length && 'WebView: '+summarizeDiagnosticKeys(diagnosticKeys),
+            androidKeys.length && 'Android: '+summarizeDiagnosticKeys(androidKeys),
             'Екран: '+innerWidth+'×'+innerHeight].filter(Boolean).join('\n');
     };
     const nativeStatus=document.getElementById('wedgeNativeStatus');
@@ -156,6 +167,28 @@ function initReceiptWedge() {
     const intentTest=document.getElementById('wedgeIntentTest');
     const capacitor=window.Capacitor;
     const native=capacitor?.isPluginAvailable?.('ScannerDiagnostics') ? capacitor.Plugins.ScannerDiagnostics : null;
+    let keyListener=null,keySession=0;
+    const stopKeyTest=()=>{
+        ++keySession;
+        if(keyListener){keyListener.remove().catch(()=>{});keyListener=null;}
+        if(native && typeof native.stopKeyTest==='function')native.stopKeyTest().catch(()=>{});
+    };
+    const startKeyTest=async()=>{
+        if(!native || typeof native.startKeyTest!=='function')return;
+        const session=++keySession;
+        try{
+            const listener=await native.addListener('keySample',event=>{
+                if(session!==keySession || !testActive() || androidKeys.length>=48)return;
+                const sample='keyCode '+event.keyCode+' · scanCode '+event.scanCode+' · Unicode '+event.unicode;
+                androidKeys.push(sample+(event.text ? ' · '+JSON.stringify(event.text) : ''));
+                showTestReport();
+            });
+            if(session!==keySession){await listener.remove();return;}
+            keyListener=listener;
+            await native.startKeyTest();
+            if(session!==keySession && !testActive())await native.stopKeyTest();
+        }catch(error){if(session===keySession)stopKeyTest();}
+    };
     usbRefresh.disabled=!native;
     intentTest.disabled=!native;
     nativeStatus.textContent=native ? 'Оновіть список USB або запустіть тест Intent.' : 'USB та Intent доступні в Android-застосунку.';
@@ -294,9 +327,10 @@ function initReceiptWedge() {
         document.getElementById('wedgeTestField').hidden=!testing;
         document.getElementById('wedgeBrowserInfo').textContent=navigator.userAgent;
         if(testing){
-            diagnosticKeys=[];diagnosticText='';diagnosticEnd='';diagnosticIntervals=[];diagnosticIntent='';
+            diagnosticKeys=[];androidKeys=[];diagnosticText='';diagnosticEnd='';diagnosticIntervals=[];diagnosticIntent='';
             testInput.focus();
-        }
+            startKeyTest();
+        }else stopKeyTest();
         showTestReport();
     });
     document.getElementById('wedgeSignal').addEventListener('click',()=>receiptWedgeSignal(true));

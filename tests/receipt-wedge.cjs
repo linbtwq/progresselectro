@@ -28,6 +28,7 @@ const vm=require('node:vm');
     assert.match(context.receiptDiagnosticMessage(['Unidentified [–/229]'],'',''),/ще не отримано/);
     assert.match(context.receiptDiagnosticMessage(['Unidentified [–/229]'],'00123456',''),/текстовий ввід/);
     assert.match(context.receiptDiagnosticMessage([],'','00123456'),/через Intent/);
+    assert.equal(context.summarizeDiagnosticKeys(['ArrowDown','ArrowDown','Enter']), 'ArrowDown ×2 · Enter');
     await Promise.all([context.enqueueReceiptWedge('00123456'),context.enqueueReceiptWedge('unknown'),context.enqueueReceiptWedge('00123456')]);
     assert.equal(quantity,2,'an unknown barcode does not stop a repeated scan');
     await context.enqueueReceiptWedge('00123456');

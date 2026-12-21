@@ -15,6 +15,8 @@ import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.view.KeyEvent;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -28,6 +30,32 @@ public class ScannerDiagnosticsPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable expiry = this::stopListening;
     private BroadcastReceiver receiver;
+    private volatile long keyTestUntil;
+
+    @PluginMethod
+    public void startKeyTest(PluginCall call) {
+        keyTestUntil = SystemClock.elapsedRealtime() + 60_000;
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopKeyTest(PluginCall call) {
+        keyTestUntil = 0;
+        call.resolve();
+    }
+
+    void observeKey(KeyEvent event) {
+        if (SystemClock.elapsedRealtime() >= keyTestUntil ||
+                (event.getAction() != KeyEvent.ACTION_DOWN && event.getAction() != KeyEvent.ACTION_MULTIPLE) ||
+                event.getRepeatCount() > 0) return;
+        JSObject result = new JSObject();
+        result.put("keyCode", event.getKeyCode());
+        result.put("scanCode", event.getScanCode());
+        result.put("unicode", event.getUnicodeChar());
+        String text = event.getCharacters();
+        if (text != null) result.put("text", text.substring(0, Math.min(text.length(), 128)));
+        notifyListeners("keySample", result);
+    }
 
     @PluginMethod
     public void snapshot(PluginCall call) {
@@ -180,6 +208,7 @@ public class ScannerDiagnosticsPlugin extends Plugin {
 
     @Override
     protected void handleOnPause() {
+        keyTestUntil = 0;
         stopListening();
         super.handleOnPause();
     }
