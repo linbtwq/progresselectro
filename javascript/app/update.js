@@ -9,14 +9,7 @@ let appUpdateFocus = null;
 let appUpdateBusy = false;
 let appUpdateInstallNotice = '';
 
-function checkAppUpdate(manual = false) { return appUpdateCheck?.(manual); }
-function appUpdateWorkspaceBusy() {
-    return document.visibilityState === 'hidden' || !!document.querySelector?.('.modal-overlay.active, dialog[open]') ||
-        (typeof shipmentSending !== 'undefined' && shipmentSending) ||
-        (typeof shipmentReviewPending !== 'undefined' && shipmentReviewPending) ||
-        (typeof receiptState !== 'undefined' && (receiptState.saving || receiptState.review)) ||
-        (typeof receiptPositionActive === 'function' && receiptPositionActive());
-}
+function checkAppUpdate(manual = false) { if (manual) return appUpdateCheck?.(); }
 function compareAppVersions(left, right) {
     const a=String(left).split('.').map(Number),b=String(right).split('.').map(Number);
     for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]-b[i];
@@ -148,9 +141,9 @@ function initAppUpdate() {
     if(!updater || !button || typeof updater.getState!=='function')return;
     appUpdateNative=updater;initAppUpdateUi();
     const link=document.getElementById('downloadApkLink');if(link)link.hidden=true;button.hidden=false;
-    let checkedAutomatically=false,retryAfter=0,checking=false;
-    appUpdateCheck=async manual=>{
-        if(checking || (!manual && (checkedAutomatically || Date.now()<retryAfter || appUpdateWorkspaceBusy())))return;
+    let checking=false;
+    appUpdateCheck=async()=>{
+        if(checking)return;
         checking=true;button.disabled=true;const user=typeof currentUser==='undefined'?null:currentUser;
         const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
         try {
@@ -158,24 +151,23 @@ function initAppUpdate() {
             await refreshAppUpdateState();
             if(user && user!==currentUser)return;
             if(['ready','downloading'].includes(appUpdateState.status)){
-                if(manual || !appUpdateWorkspaceBusy()){checkedAutomatically=true;showAppUpdatePanel();}return;
+                showAppUpdatePanel();return;
             }
-            if(manual && appUpdateState.status==='error' && appUpdateRelease){showAppUpdatePanel();return;}
+            if(appUpdateState.status==='error' && appUpdateRelease){showAppUpdatePanel();return;}
             const response=await fetch('https://api.github.com/repos/linbtwq/progresselectro/releases/latest',{cache:'no-store',signal:controller.signal});
-            if(response.status===404){checkedAutomatically=true;if(manual)showToast('Оновлень поки немає');return;}
+            if(response.status===404){showToast('Оновлень поки немає');return;}
             if(!response.ok)throw new Error('Не вдалося перевірити оновлення');
             const release=await response.json(),versionCode=Number(/^android-(\d+)$/.exec(release.tag_name)?.[1]);
             const asset=release.assets?.find(item=>item.name==='ProgresElectro.apk' && item.state==='uploaded');
             if(!asset || !Number.isSafeInteger(versionCode))throw new Error('Не вдалося прочитати дані оновлення');
-            if(versionCode<=appUpdateInstalled.versionCode){checkedAutomatically=true;if(manual)showToast('У вас остання версія');return;}
+            if(versionCode<=appUpdateInstalled.versionCode){showToast('У вас остання версія');return;}
             appUpdateRelease=validateAppUpdateInfo(await updater.getReleaseInfo({versionCode}),versionCode,asset);
             if(user && user!==currentUser)return;
-            if(!manual && appUpdateWorkspaceBusy())return;
-            checkedAutomatically=true;showAppUpdatePanel();
-        } catch(error){retryAfter=Date.now()+5*60*1000;if(manual)showToast(error.message || 'Не вдалося перевірити оновлення',true);}
+            showAppUpdatePanel();
+        } catch(error){showToast(error.message || 'Не вдалося перевірити оновлення',true);}
         finally{clearTimeout(timeout);checking=false;button.disabled=false;}
     };
     button.addEventListener('click',()=>checkAppUpdate(true));
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAppUpdateState().catch(appUpdateError);});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && appUpdateInstalled)refreshAppUpdateState().catch(appUpdateError);});
     updater.addListener?.('installError',appUpdateError);
 }
