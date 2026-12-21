@@ -55,6 +55,7 @@ async function startApp() {
     loadGoodsData();
     if (navigator.onLine) syncOfflineMeters();
     startAutoRefresh();
+    checkAppUpdate();
 
     // на десктопе сразу фокусируем поиск
     if (window.matchMedia('(pointer: fine)').matches) {

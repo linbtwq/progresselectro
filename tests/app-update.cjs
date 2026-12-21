@@ -13,16 +13,16 @@ function fixture(){
     };
     const info={schema:1,versionCode:102,versionName:'0.7.46',size:5000000,sha256:hash,history:[
         {version:'0.7.46',changes:['Скачування в застосунку']},{version:'0.7.44',changes:['Товари списком']},{version:'0.7.45',changes:['Пошук за назвою']}]};
-    const model={code:101,name:'0.7.43',state:{status:'idle'},networkError:false,duringReply:null,permission:false,checks:0,downloads:0,installs:0};
+    const model={code:101,name:'0.7.43',state:{status:'idle'},modal:false,scanning:false,networkError:false,duringReply:null,permission:false,checks:0,downloads:0,installs:0};
     let element=0;
-    const document={visibilityState:'visible',getElementById:node,createElement:tag=>node(tag+(++element)),activeElement:null,contains:()=>true,addEventListener(){}};
+    const document={visibilityState:'visible',getElementById:node,createElement:tag=>node(tag+(++element)),activeElement:null,contains:()=>true,addEventListener(){},querySelector:()=>model.modal?{}:null};
     const updater={
         getVersion:async()=>({versionCode:model.code,versionName:model.name}),getState:async()=>structuredClone(model.state),getReleaseInfo:async()=>structuredClone(info),
         download:async options=>{assert.equal(options.sha256,hash);assert.equal(options.size,info.size);model.downloads++;model.state={status:'downloading',versionCode:102,versionName:'0.7.46',total:info.size,downloaded:123,progress:1,releaseInfo:info};return model.state;},
         install:async()=>{model.installs++;return model.permission?{permissionRequired:true}:{opened:true};},cancel:async()=>model.state={status:'idle'},addListener(){}
     };
     const context=vm.createContext({console,AbortController,document,currentUser:{id:'one'},window:{Capacitor:{Plugins:{AppUpdate:updater}}},
-        closeSettingsPanel(){},showToast:text=>messages.push(text),
+        receiptPositionActive:()=>model.scanning,closeSettingsPanel(){},showToast:text=>messages.push(text),
         setTimeout:fn=>{timers.set(++timer,fn);return timer;},clearTimeout:id=>timers.delete(id),
         fetch:async()=>{model.checks++;if(model.networkError)throw new Error('offline');model.duringReply?.();return {ok:true,json:async()=>({tag_name:'android-102',assets:[{name:'ProgresElectro.apk',state:'uploaded',size:info.size,digest:'sha256:'+info.sha256}]})};}});
     vm.runInContext(fs.readFileSync('javascript/app/update.js','utf8'),context);context.initAppUpdate();
@@ -36,13 +36,16 @@ function fixture(){
     assert(c.compareAppVersions('0.7.9','0.7.10')<0);
     assert.throws(()=>c.validateAppUpdateInfo({...f.info,size:0},102));
     assert.throws(()=>c.validateAppUpdateInfo(f.info,102,{size:f.info.size,digest:'sha256:'+'b'.repeat(64)}));
-    await c.checkAppUpdate();
-    assert.equal(m.checks,0,'background checks are disabled');
-    assert.equal(node('appUpdateOverlay').classList.contains('active'),false);
-    await node('appUpdateBtn').click();
+    m.modal=true;await c.checkAppUpdate();assert.equal(m.checks,0);
+    m.modal=false;m.scanning=true;await c.checkAppUpdate();assert.equal(m.checks,0);
+    m.scanning=false;c.document.activeElement={matches:()=>true};
+    await c.checkAppUpdate();assert.equal(m.checks,0,'typing does not trigger an automatic update offer');
+    c.document.activeElement=null;
+    m.scanning=false;m.duringReply=()=>m.modal=true;await c.checkAppUpdate();assert.equal(node('appUpdateOverlay').classList.contains('active'),false);
+    m.modal=false;m.duringReply=null;await c.checkAppUpdate();
     assert(node('appUpdateOverlay').classList.contains('active'));assert.equal(m.downloads,0,'offer never starts a download without a click');
     const notes=JSON.stringify(node('appUpdateNotes').children);assert(notes.includes('0.7.44') && notes.includes('0.7.45') && notes.includes('0.7.46'));
-    const checks=m.checks;await c.checkAppUpdate();assert.equal(m.checks,checks,'background calls stay silent');
+    const checks=m.checks;await c.checkAppUpdate();assert.equal(m.checks,checks,'automatic offer only once');
     await c.runAppUpdateAction();assert.equal(m.downloads,1);assert.equal(node('appUpdateProgress').hidden,false);assert.equal(node('appUpdateAction').disabled,true);
     c.closeAppUpdatePanel();assert.equal(m.state.status,'downloading','closing does not cancel the system download');
     await c.checkAppUpdate(true);assert.equal(m.downloads,1);assert(node('appUpdateOverlay').classList.contains('active'));
@@ -59,8 +62,8 @@ function fixture(){
     await restored.context.runAppUpdateAction();assert.equal(restored.model.downloads,1);
 
     const latest=fixture();latest.model.code=102;latest.model.name='0.7.46';await latest.context.checkAppUpdate(true);assert.match(latest.messages.at(-1),/остання версія/);
-    const failed=fixture();failed.model.networkError=true;await failed.context.checkAppUpdate(true);assert.equal(failed.model.checks,1);
+    const failed=fixture();failed.model.networkError=true;await failed.context.checkAppUpdate();await failed.context.checkAppUpdate();assert.equal(failed.model.checks,1);
     await failed.context.checkAppUpdate(true);assert.equal(failed.model.checks,2);assert.equal(failed.node('appUpdateBtn').disabled,false);
-    const stale=fixture();stale.model.duringReply=()=>stale.context.currentUser={id:'two'};await stale.context.checkAppUpdate(true);assert.equal(stale.node('appUpdateOverlay').classList.contains('active'),false);
-    console.log('PASS: missed-version history, metadata validation, manual offer, explicit download, progress, background continuation, cached offline install, permission guidance, repeat installation, retry and ended sessions');
+    const stale=fixture();stale.model.duringReply=()=>stale.context.currentUser={id:'two'};await stale.context.checkAppUpdate();assert.equal(stale.node('appUpdateOverlay').classList.contains('active'),false);
+    console.log('PASS: missed-version history, metadata validation, idle offer, explicit download, progress, background continuation, cached offline install, permission guidance, repeat installation, retry, backoff and ended sessions');
 })().catch(error=>{console.error(error);process.exitCode=1;});

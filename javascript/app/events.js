@@ -103,6 +103,7 @@ function scheduleStatusLoop() {
     statusTimer = setInterval(() => {
         if (document.visibilityState === 'visible' && currentUser) {
             renderStatus();
+            checkAppUpdate();
         }
     }, 15000);
 }
