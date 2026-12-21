@@ -89,6 +89,19 @@
             <span class="menu-value" id="fontScaleValue">A</span>
         </button>
         <label class="menu-item interface-choice" for="interfaceStyle"><span>Інтерфейс</span><select id="interfaceStyle"><option value="photo">Новий — Фото + дія</option><option value="classic">Попередній</option></select></label>
+        <details id="wedgeSettings" class="wedge-settings">
+            <summary>Діагностика ТЗД</summary>
+            <label>Режим <select id="wedgeMode"><option value="auto">Автоматичний</option><option value="normal">Звичайний</option><option value="wedge">ТЗД</option></select></label>
+            <label>Завершення <select id="wedgeEnd"><option value="auto">Enter, Tab або пауза</option><option value="Enter">Enter</option><option value="Tab">Tab</option><option value="idle">Пауза</option><option value="suffix">Суфікс</option></select></label>
+            <label>Пауза, мс <input id="wedgeDelay" type="number" min="30" max="500" value="90"></label>
+            <label>Префікс <input id="wedgePrefix" maxlength="24" autocomplete="off"></label>
+            <label>Суфікс <input id="wedgeSuffix" maxlength="24" autocomplete="off"></label>
+            <div id="wedgeShortcuts"></div>
+            <button type="button" id="wedgeTest">Почати тест сканера</button>
+            <button type="button" id="wedgeSignal">Перевірити звук і вібрацію</button>
+            <button type="button" id="wedgeReset">Скинути налаштування ТЗД</button>
+            <pre id="wedgeReport" role="status"></pre>
+        </details>
         <p class="settings-section">Застосунок</p>
         <a id="downloadApkLink" class="menu-item" href="https://github.com/linbtwq/progresselectro/releases/latest/download/ProgresElectro.apk">
             <span>Завантажити APK для Android</span>
@@ -189,6 +202,7 @@
                 </div>
                 <div id="receiptDocument" hidden>
                     <header class="receiving-header"><button type="button" id="receiptBack" aria-label="До списку">←</button><span class="receiving-header-title"><strong>Приймання товару</strong><span id="receiptNumber"></span></span><button type="button" id="receiptReload">Оновити</button></header>
+                    <p id="receiptWedgeNotice" class="workspace-note" role="status"></p>
                     <div id="receiptOverview">
                     <p id="receiptSupplier" class="receiving-supplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
                     <p id="receiptAcceptanceState" class="workspace-note receipt-accepted-label" role="status"></p>
@@ -197,6 +211,7 @@
                         <p id="receiptContinueStatus" role="status"></p>
                     </div>
                     <div class="receipt-work-panel">
+                    <button type="button" id="receiptWedgeManual">Ввести штрихкод вручну</button>
                     <div class="receiving-summary" id="receiptCounters" aria-label="Стан перевірки товарів">
                         <button type="button" data-receipt-view="all" aria-pressed="true"><span>Позицій</span><b id="receiptCountAll">0</b></button>
                         <button type="button" data-receipt-view="checked" aria-pressed="false"><span>Перевірено</span><b id="receiptCountChecked">0</b></button>
@@ -291,6 +306,7 @@
     <script src="javascript/features/receipts.js"></script>
     <script src="javascript/features/receipt-scanner.js"></script>
     <script src="javascript/features/receipt-position.js"></script>
+    <script src="javascript/features/receipt-wedge.js"></script>
     <script src="javascript/shipment.js"></script>
     <script src="javascript/features/recentSearches.js"></script>
     <script src="javascript/features/search.js"></script>

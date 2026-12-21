@@ -187,3 +187,25 @@ body.dark-theme .position-scan, html.dark-theme-boot .position-scan, body.dark-t
 .receipt-recent small { font-size:.74rem; color:var(--text-muted); overflow-wrap:anywhere; }
 .receipt-recent .receipt-recent-pending { color:var(--primary); }
 .receipt-recent > span:last-child { color:var(--text-muted); }
+.wedge-settings { padding:10px 12px; border-bottom:1px solid var(--border); }
+.wedge-settings summary { cursor:pointer; min-height:36px; }
+.wedge-settings label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:5px 0; }
+.wedge-settings input, .wedge-settings select { width:56%; min-width:0; min-height:40px; }
+.wedge-settings button { min-height:44px; margin:4px 3px 0 0; }
+.wedge-settings pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.8rem; }
+.receipt-wedge-mode #receiptDocument .receiving-header { margin-bottom:6px; padding:6px 8px; }
+.receipt-wedge-mode #receiptDocument .receipt-work-panel { padding:6px; margin-bottom:6px; }
+.receipt-wedge-mode #receiptLines .receiving-row { padding:5px; }
+.receipt-wedge-mode .receiving-table-heading, .receipt-wedge-mode .receiving-row {
+    grid-template-columns:minmax(0,1fr) 35px 46px 32px; gap:4px;
+}
+.receipt-wedge-mode .receiving-thumb { display:none; }
+.receipt-wedge-mode .receiving-row-name { overflow-wrap:anywhere; }
+.receipt-wedge-mode .receiving-row [data-receipt-difference] { padding-left:0; }
+.receipt-wedge-mode #receiptDocument button.action-btn { min-height:44px; transition:none; }
+#receiptLines .receiving-row.wedge-last { box-shadow:inset 3px 0 var(--success); background:var(--success-soft,var(--surface)); }
+#receiptWedgeManual { display:none; }
+.receipt-wedge-mode #receiptWedgeManual:not([hidden]) { display:block; width:100%; min-height:44px; margin:0 0 8px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); }
+.receipt-wedge-mode .receiving-summary span { white-space:normal; text-align:center; }
+#receiptWedgeNotice:empty { display:none; }
+#receiptWedgeNotice { overflow-wrap:anywhere; }

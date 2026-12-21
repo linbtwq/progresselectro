@@ -343,6 +343,8 @@ function renderReceiptDocument() {
     const data=receiptState.data;
     if (!data) return;
     if(typeof closeReceiptPosition==='function')closeReceiptPosition();
+    const wedgeNotice=document.getElementById('receiptWedgeNotice');
+    if(wedgeNotice)wedgeNotice.textContent='';
     receiptState.view='all';
     const doc=data.document;
     document.getElementById('receiptNumber').textContent='№ '+doc.number;
@@ -379,6 +381,7 @@ function syncReceiptProductBarcodes(data,user,row,records,change) {
         if(change.scanCode)mappings=[...mappings.filter(record=>record.barcode!==change.scanCode.barcode),change.scanCode];
         line.scan_codes=mappings;line.barcodes=[...codes];
     }
+    if(typeof invalidateReceiptBarcodeIndex==='function')invalidateReceiptBarcodeIndex(data);
     saveReceiptCache(data,user).catch(()=>{});
 }
 function openReceiptProduct(line,trigger) {
@@ -418,6 +421,8 @@ function updateReceiptSummary() {
         }
     }
     const count=data.lines.length;
+    const wedgeManual=document.getElementById('receiptWedgeManual');
+    if(wedgeManual)wedgeManual.hidden=!receiptCanEdit(data) || !count;
     if(typeof updateReceiptCounters==='function')updateReceiptCounters({count,reviewed,differences});
     const continueButton=document.getElementById('receiptContinue');
     const continuing=continueButton?.getAttribute?.('aria-busy')==='true';
@@ -621,6 +626,7 @@ function initReceipts() {
     });
     initReceiptScanner();
     if(typeof initReceiptPosition==='function')initReceiptPosition();
+    if(typeof initReceiptWedge==='function')initReceiptWedge();
     document.getElementById('receiptSave').addEventListener('click',submitReceipt);
     document.getElementById('receiptContinue')?.addEventListener('click',()=>{
         if(receiptCanContinue())openReceipt(receiptState.data.document.id,false,{refresh:true,continuing:true});

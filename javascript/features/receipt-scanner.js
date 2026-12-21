@@ -1,5 +1,6 @@
 // сканер считает приёмку локально; количества уходят в 1с только по кнопке сохранения
 let receiptScanFlow=null, receiptScanStep=null;
+const receiptBarcodeIndexes=new WeakMap();
 const emptyReceiptVariant=id=>!id || id==='00000000-0000-0000-0000-000000000000';
 function receiptScanActive() {
     return receiptScanFlow && currentUser===receiptScanFlow.user && receiptState.data===receiptScanFlow.data &&
@@ -10,8 +11,20 @@ function receiptBarcodeVariantMatches(row,code) {
     return !mappings.length || mappings.some(record=>emptyReceiptVariant(record.variant_id)||record.variant_id===row.variant_id);
 }
 function receiptScanMatches(data,code) {
-    return data.lines.filter(row=>row.barcodes.includes(code) && receiptBarcodeVariantMatches(row,code));
+    let index=receiptBarcodeIndexes.get(data.lines);
+    if(!index){
+        index=new Map();
+        for(const row of data.lines){
+            for(const barcode of new Set(row.barcodes)){
+                if(!index.has(barcode))index.set(barcode,[]);
+                index.get(barcode).push(row);
+            }
+        }
+        receiptBarcodeIndexes.set(data.lines,index);
+    }
+    return (index.get(code)||[]).filter(row=>receiptBarcodeVariantMatches(row,code));
 }
+function invalidateReceiptBarcodeIndex(data) {receiptBarcodeIndexes.delete(data.lines);}
 function receiptCountAfterScan(row,values,delta) {
     const base=Object.hasOwn(values,row.line) ? receiptQuantity(values[row.line]) : 0;
     const addition=receiptQuantity(String(delta));
@@ -65,13 +78,19 @@ function showReceiptCameraResult(text) {
     result.querySelector('p').textContent=text;
     result.querySelector('button').disabled=!receiptScanFlow?.history.length;
 }
-function applyReceiptScanValue(row,quantity) {
+function applyReceiptScanValue(row,quantity,hardware=false) {
     if(!receiptScanActive())return;
     const previous=receiptState.values[row.line];
     receiptState.values[row.line]=String(quantity);
     try{saveReceiptDraft();}catch(error){if(previous===undefined)delete receiptState.values[row.line];else receiptState.values[row.line]=previous;throw new Error('Не вдалося зберегти підрахунок на пристрої. Звільніть пам’ять і повторіть скан.');}
     receiptScanFlow.history.push({line:row.line,previous,value:String(quantity)});
-    document.getElementById('receiptLineSearch').value='';renderReceiptLines();
+    if(hardware){
+        const input=document.querySelector('[data-receipt-quantity="'+row.line+'"]');
+        if(input)input.value=String(quantity);
+        updateReceiptSummary();
+    }else{
+        document.getElementById('receiptLineSearch').value='';renderReceiptLines();
+    }
     const extra=quantity>row.expected ? ' · більше за накладну' : '';
     const text=row.name+' · отримали '+fmt(quantity)+' з '+fmt(row.expected)+' '+row.unit+extra;
     receiptScanFlow.lastText=text;
@@ -85,12 +104,20 @@ function undoReceiptScan() {
     try{saveReceiptDraft();}catch{receiptState.values[item.line]=item.value;return showReceiptCameraResult('Не вдалося зберегти скасування на пристрої.');}
     receiptScanFlow.history.pop();receiptScanFlow.lastText='Останній скан скасовано';renderReceiptLines();receiptMessage(receiptScanFlow.lastText);showReceiptCameraResult(receiptScanFlow.lastText);
 }
-async function handleReceiptScan(code) {
+async function handleReceiptScan(code, hardware) {
     if(!receiptScanActive())return;
     // ручной ввод нового кода отменяет незавершённый поиск предыдущего
     receiptScanFlow.lookup?.abort();
     ++receiptScanFlow.sequence;
     let matches=receiptScanMatches(receiptScanFlow.data,code);
+    if(hardware){
+        if(!matches.length){
+            buildGoodsIndex();
+            const products=goodsByBarcode.get(code)||[];
+            matches=receiptScanFlow.data.lines.filter(row=>products.some(product=>product.id===row.product_id || product.code===row.code) && receiptBarcodeVariantMatches(row,code));
+        }
+        return hardware(matches,code);
+    }
     if(matches.length){if(matches.length===1)acceptReceiptScannedRow(matches[0],code);else showReceiptScanChoice(code,matches,false);return;}
     const flow=receiptScanFlow,sequence=flow.sequence;
     if(!(typeof receiptPositionActive==='function' && receiptPositionActive()))closeBarcodeScanner();
@@ -108,6 +135,7 @@ async function handleReceiptScan(code) {
         matches=flow.data.lines.filter(row=>products.some(product=>product.id===row.product_id || product.code===row.code) && receiptBarcodeVariantMatches(row,code));
         if(!matches.length)return showReceiptCatalogNotice(code,'Товар є в каталозі, але відсутній у цій накладній: '+products.map(product=>product.name+' · код '+product.code).join('; '),'outside');
         for(const row of matches)if(!row.barcodes.includes(code))row.barcodes.push(code);
+        invalidateReceiptBarcodeIndex(flow.data);
         saveReceiptCache(flow.data,flow.user).catch(()=>{});
         if(matches.length===1)acceptReceiptScannedRow(matches[0],code);else showReceiptScanChoice(code,matches,false);
     } catch(error) {
@@ -219,6 +247,7 @@ async function submitReceiptScanChoice() {
             if(!item.barcodes.includes(step.code))item.barcodes.push(step.code);
             item.scan_codes=[...(item.scan_codes||[]).filter(code=>code.barcode!==step.code),data.scan_code];
         }
+        invalidateReceiptBarcodeIndex(flow.data);
         const codes=data.barcodes.map(record=>record.barcode);
         for(const item of [...goodsData,..._goodsResults])if(item.code===row.code){item.barcodes=codes;item.barcode=codes[0]||'';}
         goodsIndexBuilt=false;

@@ -54,6 +54,7 @@ const ASSETS = [
     './javascript/features/invoiceHistory.js', './javascript/features/recentSearches.js', './javascript/features/shipmentDraft.js', './javascript/features/workspace.js', './javascript/features/receipt-cache.js', './javascript/features/receipts.js', './javascript/features/receipt-scanner.js', './javascript/features/search.js', './javascript/features/goods-card.js',
     './javascript/features/barcodes.js', './javascript/app/load.js', './javascript/app/sync.js',
     './javascript/features/receipt-position.js',
+    './javascript/features/receipt-wedge.js',
     './javascript/app/submit.js', './javascript/app/clearCache.js',
     './javascript/app/events.js', './javascript/app/refresh.js', './javascript/app/update.js',
     './javascript/app/reset.js', './javascript/app/init.js',
