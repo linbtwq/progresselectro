@@ -359,7 +359,7 @@ function renderReceiptLines() {
     const data=receiptState.data;
     if (!data) return;
     const query=document.getElementById('receiptLineSearch').value.trim().toLowerCase();
-    const matches=data.lines.filter(row=>[row.name,row.code,row.variant,...row.barcodes].join(' ').toLowerCase().includes(query) && (typeof receiptLineVisible!=='function' || receiptLineVisible(row)));
+    const matches=data.lines.filter(row=>[row.name,row.code,row.article,row.variant,...row.barcodes].join(' ').toLowerCase().includes(query) && (typeof receiptLineVisible!=='function' || receiptLineVisible(row)));
     document.getElementById('receiptLines').innerHTML=matches.slice(0,receiptState.shown).map(row=>{
         const value=receiptReadOnly(data) ? String(row.quantity) : Object.hasOwn(receiptState.values,row.line) ? receiptState.values[row.line] : '0';
         const progress=Number.isFinite(row.ordered) ? ' · За рахунком: '+fmt(row.ordered)+' · Прийнято: '+fmt(row.received_before) : '';

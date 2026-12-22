@@ -317,20 +317,16 @@ async function runGoodsSearch(query) {
         return;
     }
 
-    if (typeof catalogSavedAt !== 'undefined' && catalogSavedAt) {
-        const local = localSearchGoods(query);
-        if (local.length || !navigator.onLine) {
-            renderGoodsResults(local, query, false);
-            return;
-        }
-    }
+    const local = typeof catalogSavedAt !== 'undefined' && catalogSavedAt ? localSearchGoods(query) : [];
     if (!navigator.onLine) {
-        if (seq === _searchSeq) renderCachedGoodsSearch(query, 'Немає мережі. Показано лише збережені товари; ціни та залишки можуть бути неактуальними.');
+        if (typeof catalogSavedAt !== 'undefined' && catalogSavedAt) renderGoodsResults(local, query, false);
+        else renderCachedGoodsSearch(query, 'Немає мережі. Показано лише збережені товари; ціни та залишки можуть бути неактуальними.');
         return;
     }
 
     _searchAbort = new AbortController();
-    resultsContainer.innerHTML = goodsSkeletonHtml();
+    if (local.length) renderGoodsResults(local, query, false);
+    else resultsContainer.innerHTML = goodsSkeletonHtml();
     let result;
     try {
         result = await remoteSearchGoods(query, _searchAbort.signal);
@@ -347,7 +343,12 @@ async function runGoodsSearch(query) {
     if (seq !== _searchSeq) return;
     // ошибки отображения не маскируются под сетевой сбой
     const filtered=filterGoodsSearchField(result.items,query,_goodsSearchField);
-    renderGoodsResults(filtered, query, true, result.truncated);
+    const merged = new Map(local.map(item => [String(item.code ?? item.Code), item]));
+    for (const item of filtered) {
+        const key = String(item.code ?? item.Code);
+        merged.set(key, {...merged.get(key), ...item});
+    }
+    renderGoodsResults([...merged.values()], query, true, result.truncated);
     if (result.truncated) resultsContainer.insertAdjacentHTML('beforeend', '<p class="search-note">'+(_goodsSearchField==='all' ? 'Показано перші ' + result.items.length + ' товарів.' : '1С повернула лише першу частину результатів. Відбір застосовано до отриманих товарів.')+' Уточніть пошук.</p>');
 }
 

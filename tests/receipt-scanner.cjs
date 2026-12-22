@@ -36,6 +36,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  frames=[];await scan.startScanLoop();await scan.startScanLoop();await scan.startScanLoop();frames=[{rawValue:'lamp'}];await scan.startScanLoop();assert.equal(count,2,'same barcode counts after removing it from frame');
  frames=[{rawValue:'other'}];clock+=300;await scan.startScanLoop();assert.equal(count,2,'cooldown blocks fast duplicate detections');
  clock+=1000;await scan.startScanLoop();assert.equal(count,3);
- assert.doesNotMatch(fs.readFileSync('1c/Module.bsl','utf8'),/^\s*(Документы|Справочники|РегистрыСведений|РегистрыНакопления)\s*=/m,'1C global managers are read-only');
+ const module = fs.readFileSync('1c/Module.bsl','utf8');
+ assert.doesNotMatch(module,/^\s*(Документы|Справочники|РегистрыСведений|РегистрыНакопления)\s*=/m,'1C global managers are read-only');
+ const barcodeHandler = require('../1c/receipts/prepare-quantities.cjs').handler(module,'ЗаписатьШтрихкодТовара')[0];
+ assert.match(barcodeHandler,/Если ПриемкаШтрихкода Тогда[\s\S]*Товар = СтрокаПриемки\.Номенклатура;[\s\S]*ТоварСовпадает = Строка\(Товар\.УникальныйИдентификатор\(\)\) = Данные\.product_id;[\s\S]*Иначе\s+Товар = Справочники\.Номенклатура\.НайтиПоКоду/);
  console.log('PASS: quantity prompt for every unit, additive counts, variant matching, duplicate rows, continuous camera, frame debounce, scan cooldown, reserved 1C names');
 })().catch(error=>{console.error(error);process.exitCode=1;});

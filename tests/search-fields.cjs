@@ -22,7 +22,12 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
  ctx.setGoodsSearchField('all');await ctx.runGoodsSearch('12345678');assert.equal(barcodeCalls.at(-1).options.barcodeOnly,false,'automatic barcode behavior is preserved in all-fields mode');
  ctx.remoteSearchGoods=async()=>({items:[{code:'0',name:'Доставка'}],truncated:true});ctx.setGoodsSearchField('name');await ctx.runGoodsSearch('0');assert.equal(shown.at(-1).items.length,0);assert.equal(shown.at(-1).truncated,true);assert(notes.at(-1).includes('лише першу частину'),'server limits must remain visible after filtering');
  const pending=[];ctx.remoteSearchGoods=()=>new Promise(resolve=>pending.push(resolve));ctx.setGoodsSearchField('name');const old=ctx.runGoodsSearch('0');ctx.setGoodsSearchField('code');const newer=ctx.runGoodsSearch('0');pending[1]({items,truncated:false});await newer;const count=shown.length;pending[0]({items,truncated:false});await old;assert.equal(shown.length,count,'field changes invalidate old search replies');
- ctx.navigator.onLine=false;ctx.catalogSavedAt=1;ctx.goodsData=[{code:'00012345',name:'Code only',barcodes:[]}];ctx.goodsIndexBuilt=false;node('goodsSearch').value='00012345';
+ ctx.catalogSavedAt=1;ctx.setGoodsSearchField('name');
+ ctx.remoteSearchGoods=async()=>({items:[{code:'5500',name:'Кабель 3×1,5'},{code:'5501',name:'Кабель новий'}],truncated:false});
+ await ctx.runGoodsSearch('кабель');
+ assert.deepEqual(codes(shown.at(-2).items),['5500'],'cached matches are shown immediately');
+ assert.deepEqual(codes(shown.at(-1).items),['5500','5501'],'cached matches do not hide a recently added product');
+ ctx.navigator.onLine=false;ctx.goodsData=[{code:'00012345',name:'Code only',barcodes:[]}];ctx.goodsIndexBuilt=false;node('goodsSearch').value='00012345';
  await barcodeSearch('00012345',{barcodeOnly:true,keepInput:true});assert.equal(shown.at(-1).items.length,0);assert.equal(node('goodsSearch').value,'00012345');
  await barcodeSearch('00012345');assert.equal(shown.at(-1).items.length,1,'legacy scanner retains its code fallback');
  console.log('PASS: isolated name/code/barcode matches, complete barcodes, leading zeroes, dimensions, keyboard layout, renamed items, field indicators, long numeric queries, server limits, stale replies, typed input and legacy scanner compatibility');

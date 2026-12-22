@@ -166,6 +166,15 @@ public class ScannerDiagnosticsPlugin extends Plugin {
                 public void onReceive(Context context, Intent intent) {
                     if (!action.equals(intent.getAction())) return;
                     String code = intent.getStringExtra(extra);
+                    if (code == null && "scan.rcv.message".equals(action) && "barocode".equals(extra)) {
+                        byte[] bytes = intent.getByteArrayExtra(extra);
+                        if (bytes != null) {
+                            int length = intent.getIntExtra("length", bytes.length);
+                            if (length > 0 && length <= bytes.length) {
+                                code = new String(bytes, 0, Math.min(length, 4096), java.nio.charset.StandardCharsets.UTF_8);
+                            }
+                        }
+                    }
                     JSObject result = new JSObject();
                     result.put("action", action);
                     result.put("code", code == null ? "" : code.substring(0, Math.min(code.length(), 4096)));
