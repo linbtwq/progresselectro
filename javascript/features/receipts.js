@@ -339,6 +339,24 @@ async function openReceipt(id, discard = false, {refresh = false,continuing = fa
         if(user===currentUser && seq===receiptDocSeq){reload.disabled=false;reload.textContent='Оновити';}
     }
 }
+function continueReceiptStage() {
+    const data=receiptState.data;
+    const button=document.getElementById('receiptContinue');
+    if(!receiptCanContinue(data) || receiptState.saving || receiptState.review || button?.getAttribute?.('aria-busy')==='true')return;
+    if(receiptState.conflict)return openReceipt(data.document.id,false,{refresh:true,continuing:true});
+
+    // The stage response already contains the remaining rows and their revision.
+    if(data.stageFinished){
+        data.stageFinished=false;
+        renderReceiptLines();
+    }
+    const status=document.getElementById('receiptContinueStatus');
+    status.textContent=navigator.onLine ? 'Можна продовжити приймання.' : 'Можна продовжити за збереженим залишком · без зв’язку з 1С.';
+    status.classList.remove('receipt-error');
+    const lines=document.getElementById('receiptLines');
+    lines.scrollIntoView({block:'start'});
+    lines.querySelector('[data-receipt-product]')?.focus({preventScroll:true});
+}
 function renderReceiptDocument() {
     const data=receiptState.data;
     if (!data) return;
@@ -628,9 +646,7 @@ function initReceipts() {
     if(typeof initReceiptPosition==='function')initReceiptPosition();
     if(typeof initReceiptWedge==='function')initReceiptWedge();
     document.getElementById('receiptSave').addEventListener('click',submitReceipt);
-    document.getElementById('receiptContinue')?.addEventListener('click',()=>{
-        if(receiptCanContinue())openReceipt(receiptState.data.document.id,false,{refresh:true,continuing:true});
-    });
+    document.getElementById('receiptContinue')?.addEventListener('click',continueReceiptStage);
     window.addEventListener('online',retryPendingReceiptStage);
 }
 function retryPendingReceiptStage() {
