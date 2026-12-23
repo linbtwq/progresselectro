@@ -73,17 +73,6 @@ function receiptWedgeAvailable() {
         !document.querySelector('.modal-overlay.active, dialog[open]');
 }
 
-function receiptWedgeCandidates(code) {
-    const result=[code];
-    const gs1=/^(?:\]C1|\]d2|\]Q3|\x1d)?(?:\(01\)|01)(\d{14})/.exec(code);
-    if(gs1){
-        result.push(gs1[1]);
-        if(gs1[1].startsWith('0'))result.push(gs1[1].slice(1));
-        if(gs1[1].startsWith('00'))result.push(gs1[1].slice(2));
-    }
-    return result;
-}
-
 function receiptDiagnosticMessage(keys,text,intent) {
     if(text)return 'Штрихкод отримано через текстовий ввід.';
     if(intent)return 'Штрихкод отримано через Intent.';
@@ -103,28 +92,36 @@ function summarizeDiagnosticKeys(keys) {
 
 async function enqueueReceiptWedge(code) {
     if(!receiptWedgeAvailable() || typeof code!=='string' || !code)return;
+    if(receiptWedgeQueue.length>=80){
+        const notice=document.getElementById('receiptWedgeNotice');
+        notice.textContent='Черга сканування заповнена. Повторіть останній скан.';
+        notice.classList.add('receipt-error');
+        receiptWedgeSignal(false);
+        return;
+    }
+    receiptWedgeQueue.push({code,data:receiptState.data,user:currentUser});
+    return drainReceiptWedge();
+}
+
+async function drainReceiptWedge() {
+    if(receiptWedgeWorking || !receiptWedgeQueue.length)return;
     const notice=document.getElementById('receiptWedgeNotice');
     const report=(message,error=false)=>{
         notice.textContent=message;
         notice.classList.toggle('receipt-error',error);
     };
-    if(receiptWedgeQueue.length>=80){report('Черга сканування заповнена. Повторіть останній скан.',true);receiptWedgeSignal(false);return;}
-    receiptWedgeQueue.push({code,data:receiptState.data,user:currentUser});
-    if(receiptWedgeWorking)return;
     receiptWedgeWorking=true;
     try {
-        while(receiptWedgeQueue.length){
+        while(receiptWedgeQueue.length && receiptWedgeAvailable()){
             const task=receiptWedgeQueue.shift();
-            if(!receiptWedgeAvailable() || task.data!==receiptState.data || task.user!==currentUser)continue;
+            if(task.data!==receiptState.data || task.user!==currentUser)continue;
             if(!receiptScanActive())receiptScanFlow={user:task.user,data:task.data,history:[],sequence:0};
             try {
-                let rows=[],matchedCode=task.code;
-                for(const candidate of receiptWedgeCandidates(task.code)){
-                    await handleReceiptScan(candidate,matched=>{rows=matched;matchedCode=candidate;});
-                    if(rows.length)break;
-                }
+                let rows=null,matchedCode=task.code;
+                await handleReceiptScan(task.code,(matched,candidate)=>{rows=matched;matchedCode=candidate;});
                 if(!receiptWedgeAvailable() || task.data!==receiptState.data || task.user!==currentUser)continue;
-                if(rows.length!==1)throw new Error(rows.length ? 'Штрихкод відповідає кільком позиціям. Виберіть рядок вручну.' : 'Штрихкод '+task.code+' не знайдено в рахунку або збереженому каталозі.');
+                if(!rows)continue;
+                if(rows.length!==1)throw new Error('Штрихкод відповідає кільком позиціям. Виберіть рядок вручну.');
                 const row=rows[0];
                 const factors=(row.scan_codes||[]).filter(item=>item.barcode===matchedCode &&
                     (emptyReceiptVariant(item.variant_id)||item.variant_id===row.variant_id)).map(item=>item.factor);

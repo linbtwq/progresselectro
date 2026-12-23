@@ -9,11 +9,14 @@ const vm=require('node:vm');
     const context=vm.createContext({
         currentUser:{id:'test'},receiptState:{data:{lines:[row]},values:{}},
         receiptCanEdit:()=>true,receiptPositionActive:()=>false,receiptStage:()=>true,receiptScanActive:()=>true,
-        receiptCountAfterScan:(_row,_values,delta)=>quantity+delta,
-        handleReceiptScan:async(code,found)=>found(code==='00123456'?[row]:[]),
-        applyReceiptScanValue:(_row,value)=>{quantity=value;},fmt:String,window:{},navigator:{},
+        fmt:String,window:{},navigator:{},
         document:{getElementById:id=>id==='receiptWedgeNotice'?notice:{hidden:false},querySelector:()=>null}
     });
+    vm.runInContext(fs.readFileSync('javascript/features/receipt-scanner.js','utf8'),context);
+    context.receiptScanActive=()=>true;
+    context.receiptCountAfterScan=(_row,_values,delta)=>quantity+delta;
+    context.applyReceiptScanValue=(_row,value)=>{quantity=value;};
+    context.handleReceiptScan=async(code,found)=>{if(code==='00123456')found([row],code);};
     vm.runInContext(fs.readFileSync('javascript/features/receipt-wedge.js','utf8'),context);
     const settings={prefix:'',suffix:'',end:'auto',delay:90};
     const frame=(code,intervals,end,overrides={})=>context.receiptWedgeFrame(Array.from(code),intervals,end,{...settings,...overrides});
@@ -24,7 +27,7 @@ const vm=require('node:vm');
     assert.equal(frame('00123456',Array(7).fill(7),'Tab',{end:'Enter'}),null);
     assert.equal(frame('>00123456#',Array(9).fill(8),'suffix',{prefix:'>',suffix:'#'}).code,'00123456');
     assert.equal(frame('0100012345678905\x1d10A',[],'Enter').raw,'0100012345678905\x1d10A');
-    assert(Array.from(context.receiptWedgeCandidates(']C1010001234567890510A')).includes('00012345678905'));
+    assert(Array.from(context.receiptBarcodeCandidates(']C1010001234567890510A')).includes('00012345678905'));
     assert.match(context.receiptDiagnosticMessage(['Unidentified [–/229]'],'',''),/ще не отримано/);
     assert.match(context.receiptDiagnosticMessage(['Unidentified [–/229]'],'00123456',''),/текстовий ввід/);
     assert.match(context.receiptDiagnosticMessage([],'','00123456'),/через Intent/);
