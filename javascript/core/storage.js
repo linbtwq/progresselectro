@@ -65,11 +65,37 @@ const localDB = {
             store.put(snapshot, key)
             store.put({savedAt:snapshot.savedAt}, key + ':meta')
             const user = key.slice('catalog:v1:'.length)
+            const createdKey = 'catalog:created:' + user
+            const created = store.get(createdKey)
+            created.onsuccess = () => {
+                if (!Array.isArray(created.result)) return
+                const confirmed = new Set(snapshot.items.map(item => item.id))
+                const pending = created.result.filter(item => !confirmed.has(item.id))
+                if (pending.length) store.put(pending, createdKey)
+                else store.delete(createdKey)
+            }
             for (const code of changedPhotoCodes) store.delete('catalogPhoto:' + user + ':' + code)
             store.delete(key + ':pending')
             store.delete(IDBKeyRange.bound(key + ':page:', key + ':page:\uffff'))
             tx.oncomplete = resolve
             tx.onabort = () => reject(tx.error)
+        })
+    },
+
+    // New items are kept separately until a server snapshot includes them.
+    async saveCreatedGoods(user, item) {
+        const db = await this.getDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(this.store, 'readwrite'), store = tx.objectStore(this.store)
+            const key = 'catalog:created:' + user
+            const request = store.get(key)
+            request.onsuccess = () => {
+                const previous = Array.isArray(request.result) ? request.result : []
+                store.put([...previous.filter(product => product.id !== item.id), item], key)
+            }
+            tx.oncomplete = resolve
+            tx.onabort = () => reject(tx.error)
+            tx.onerror = () => reject(tx.error)
         })
     },
 
@@ -101,13 +127,23 @@ const localDB = {
             const store = tx.objectStore(this.store)
             const key = 'catalog:v1:' + user
             const request = store.get(key)
+            const update = items => {
+                for (const item of items) {
+                    if (item.code === code) { item.barcodes = barcodes; item.barcode = barcodes[0] || '' }
+                }
+            }
             request.onsuccess = () => {
                 const saved = request.result
                 if (!Array.isArray(saved?.items)) return
-                for (const item of saved.items) {
-                    if (item.code === code) { item.barcodes = barcodes; item.barcode = barcodes[0] || '' }
-                }
+                update(saved.items)
                 store.put(saved, key)
+            }
+            const createdKey = 'catalog:created:' + user
+            const created = store.get(createdKey)
+            created.onsuccess = () => {
+                if (!Array.isArray(created.result)) return
+                update(created.result)
+                store.put(created.result, createdKey)
             }
             tx.oncomplete = resolve
             tx.onabort = () => reject(tx.error)

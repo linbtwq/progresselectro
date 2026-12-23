@@ -65,9 +65,14 @@ async function fetchWithTimeout(url, options = {}, ms = APP_CONFIG.loadTimeoutMs
     }
 }
 
-const newRequestId = () => (window.crypto && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+function newRequestId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+        .replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
+}
 
 const postJson = (path, payload) => fetchWithTimeout(
     `${apiBase}/${path}?v=${APP_CONFIG.apiVersion}`,

@@ -34,6 +34,7 @@ async function submitDocument({
     successText = 'Документ створено',
     errorPrefix = 'Помилка',
     onSuccess,
+    onRejected,
     validateResponse
 }) {
     // защита от повторных кликов
@@ -51,13 +52,14 @@ async function submitDocument({
     let conductError = '';
 
     try {
-        // идентификатор черновика используется локальной историей
-        const { request_id, ...orderPayload } = payload;
-        const response = await postJson(endpoint, endpoint === "customer-order" ? orderPayload : payload);
+        const response = await postJson(endpoint, payload);
 
         if (!response.ok) {
             const errText = await response.text();
-            throw new Error((errText && errText.slice(0, 200)) || 'Помилка сервера 1С');
+            let rejected;
+            try { rejected = JSON.parse(errText); } catch {}
+            if (rejected?.order_rejected === true && typeof onRejected === 'function') onRejected();
+            throw new Error(rejected?.error || (errText && errText.slice(0, 200)) || 'Помилка сервера 1С');
         }
 
         try { responseBody = await response.json(); } catch (e) {}

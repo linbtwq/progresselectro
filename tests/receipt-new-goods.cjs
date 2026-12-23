@@ -27,7 +27,7 @@ const {webcrypto}=require('node:crypto');
         receiptState:{data,values},document:{getElementById:node},
         goodsData:[],goodsByBarcode:new Map(),goodsIndexBuilt:true,drainReceiptWedge(){},
         buildGoodsIndex(){for(const item of context.goodsData)context.goodsByBarcode.set(item.barcode,[item]);},
-        normalizeGoods:item=>item,loadGoodsData:async()=>{reloads++;},saveReceiptCache:async()=>{},
+        normalizeGoods:item=>item,rememberCreatedGoods:async item=>{context.goodsData.push(item);reloads++;return true;},saveReceiptCache:async()=>{},
         showToast(){},closeBarcodeScanner(){},receiptReadOnly:()=>false,
         Option:class {constructor(name,id){this.name=name;this.id=id;}},
         receiptResponse:async response=>response,

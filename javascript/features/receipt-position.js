@@ -202,7 +202,9 @@ function updateReceiptPositionQuantity() {
     if(!receiptPositionActive())return;
     const row=receiptPositionRow(),value=document.getElementById('positionQuantity').value,total=receiptPositionTotal(value);
     document.getElementById('positionQuantityTotal').textContent=receiptPositionState.operation==='add' ? 'Вже прийнято: '+fmt(receiptReceived(row))+' · разом: '+(total===null ? '—' : fmt(total))+' '+(row.unit||'') : 'По накладній: '+fmt(row.expected)+' '+(row.unit||'');
-    document.getElementById('positionConfirm').disabled=total===null || receiptState.conflict || receiptState.saving;
+    const exceedsBalance=receiptStage() && total!==null && total>row.expected;
+    document.getElementById('positionConfirm').disabled=total===null || exceedsBalance || receiptState.conflict || receiptState.saving;
+    document.getElementById('positionError').textContent=exceedsBalance ? 'Кількість перевищує залишок за рахунком.' : '';
 }
 function handleReceiptPositionKey(key) {
     if(!receiptPositionActive() || !['quantity','manual'].includes(receiptPositionState.mode))return;
@@ -242,7 +244,8 @@ async function leaveReceiptPosition(action) {
 async function confirmReceiptPosition() {
     const row=receiptPositionRow();if(!row || !receiptCanEdit() || receiptState.saving || receiptState.review || receiptState.conflict || receiptScanStep?.busy)return;
     if(!['quantity','manual'].includes(receiptPositionState.mode))return;
-    const total=receiptPositionTotal(document.getElementById('positionQuantity').value);if(total===null)return;
+    const total=receiptPositionTotal(document.getElementById('positionQuantity').value);
+    if(total===null || (receiptStage() && total>row.expected))return;
     try{applyReceiptScanValue(row,total);}catch(error){document.getElementById('positionError').textContent=error.message;return;}
     const data=receiptState.data,index=data.lines.indexOf(row);
     const next=data.lines.slice(index+1).find(row=>!receiptReviewed(row)) || data.lines.slice(0,index).find(row=>!receiptReviewed(row));
@@ -270,7 +273,7 @@ function initReceiptPosition() {
             case 'attach':{
                 const row=receiptPositionRow();if(!row)return;
                 receiptScanStep={code:receiptPositionState.code,unknown:true,busy:false};
-                chooseReceiptScanRow(row.line);openReceiptScanChoice();break;
+                chooseReceiptScanRow(row.line);break;
             }
             case 'choose':showReceiptScanChoice(receiptPositionState.code,[],true,true);break;
         }

@@ -64,6 +64,7 @@ function historyRecordDay(record) {
 
 async function repeatHistoryOrder(record) {
     if (!record || !currentUser || shipmentSending || shipmentReviewPending) return;
+    if (pendingShipment()) return showToast('Спочатку перевірте результат попереднього відправлення.',true);
     if (readShipmentDraftItems().length) return showToast('Спочатку завершіть поточне замовлення. Воно залишилось збереженим.',true);
     if (!navigator.onLine) return showToast('Для повтору потрібно перевірити ціни та залишки в 1С',true);
     const user=currentUser, positions=[], problems=[];
@@ -90,7 +91,7 @@ async function repeatHistoryOrder(record) {
     const confirmed=await showConfirmDialog({title:'Повторити замовлення?',message:(problems.length ? 'Не буде додано: '+problems.join('; ')+'. ' : '')+'Ціни та залишки перевірено. В 1С нічого не надсилається — відкриється замовлення для редагування.',
         details:problems.length ? ['Не буде додано:',...problems] : [],receiptItems:positions,receiptTotal:shipmentTotal(positions),okText:'Створити чернетку',cancelText:'Скасувати'});
     if (!confirmed || currentUser !== user || shipmentSending || shipmentReviewPending) return;
-    if (readShipmentDraftItems().length) return showToast('Поточне замовлення вже змінено. Повтор не замінив його.',true);
+    if (pendingShipment() || readShipmentDraftItems().length) return showToast('Поточне замовлення вже змінено. Повтор не замінив його.',true);
     localStorage.setItem(shipmentDraftKey(),JSON.stringify({requestId:newRequestId(),items:positions,at:Date.now()}));
     openShipmentPage();
 }

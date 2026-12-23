@@ -90,7 +90,7 @@ self.addEventListener('activate', (e) => {
         caches.keys()
             .then((keys) => Promise.all(
                 // оставляем только текущее имя кеша
-                keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+                keys.filter((k) => k.startsWith('progres-electro-v') && k !== CACHE_NAME).map((k) => caches.delete(k))
             ))
             .then(() => self.clients.claim())
     );

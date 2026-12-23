@@ -339,8 +339,10 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
     dialog.showModal();
     const enlarge=dialog.querySelector('.goods-photo-enlarge');
     enlarge.addEventListener('click',()=>openGoodsPhotoPreview(String(item.code),dialog,user,enlarge));
-    initGoodsBarcodes(dialog, item, user,options.barcodes);
-    if (!receipt && typeof offerUnmatchedBarcode === 'function') offerUnmatchedBarcode(dialog, user);
+    const barcodesReady=initGoodsBarcodes(dialog, item, user,options.barcodes);
+    if (!receipt && typeof offerUnmatchedBarcode === 'function') {
+        barcodesReady.then(ready=>{if(ready && dialog.open && currentUser===user)offerUnmatchedBarcode(dialog,user);});
+    }
     if (typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') {
         const img = dialog.querySelector('[data-photo-code]');
         if (img) loadGoodsPhoto(img);
@@ -391,6 +393,7 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
         const buttonText = qty => qty > 0 ? 'У замовленні: ' + fmt(qty) + ' · Змінити' : 'Додати до замовлення';
         const choose = (location, triggerButton) => {
             if (currentUser !== user) return;
+            if (pendingShipment()) return showToast('Спочатку перевірте результат попереднього відправлення.',true);
             restoreShipmentDraft();
             const source = sourceOf(location);
             const samePosition = row => matchesPosition(row, location);
@@ -404,6 +407,7 @@ async function openGoodsDetails(item, trigger, batch = false, options = {}) {
             };
             showQuantityKeyboard(position, triggerButton, null, dialog, qty => {
                 if (currentUser !== user) return;
+                if (pendingShipment()) return showToast('Спочатку перевірте результат попереднього відправлення.',true);
                 shipmentItems = shipmentItems.filter(row => !samePosition(row));
                 if (qty > 0) shipmentItems.push({...position, qty});
                 if (!saveShipmentDraft()) return;

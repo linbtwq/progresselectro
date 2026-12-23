@@ -80,6 +80,7 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
             render();
             options.onChange?.(records,{source:'read'});
             status.textContent = records.length ? '' : 'Штрихкодів поки немає';
+            return !readonly;
         } catch {
             if (active()) status.textContent = 'Для редагування потрібен зв’язок із 1С. Закрийте й відкрийте картку, щоб повторити.';
         }
@@ -130,5 +131,5 @@ function initGoodsBarcodes(dialog, item, user, options = {}) {
         }
     });
     render();
-    read();
+    return read();
 }

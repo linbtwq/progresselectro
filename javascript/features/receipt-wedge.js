@@ -3,13 +3,14 @@ const receiptWedgeDefaults={mode:'auto',end:'auto',delay:90,prefix:'',suffix:'',
 let receiptWedgeSettings=Object.assign({},receiptWedgeDefaults);
 let receiptWedgeLearned=false,receiptWedgeAudio=null,receiptWedgeQueue=[],receiptWedgeWorking=false;
 
-function receiptWedgeFrame(keys, intervals, end, settings) {
+function receiptWedgeFrame(keys, intervals, end, settings, dedicatedInput=false) {
     const raw=keys.join('');
     const prefix=settings.prefix, suffix=settings.suffix;
     if(prefix && raw.indexOf(prefix)!==0)return null;
     if(suffix && raw.slice(-suffix.length)!==suffix)return null;
     const code=raw.slice(prefix.length,suffix ? -suffix.length : undefined);
-    if(!code || (!prefix && !suffix && code.length<4))return null;
+    if(!code)return null;
+    if(code.length<4 && end==='idle' && settings.end==='auto' && settings.mode!=='wedge' && !prefix && !suffix && !dedicatedInput)return null;
     if(!prefix && intervals.some(ms=>ms>Math.min(45,settings.delay)))return null;
     if(settings.end!=='auto' && settings.end!==end)return null;
     return {code,raw,end,intervals:intervals.slice()};
@@ -103,6 +104,39 @@ async function enqueueReceiptWedge(code) {
     return drainReceiptWedge();
 }
 
+function receiptWedgeUnitFactors(row,code) {
+    return (row.scan_codes||[]).filter(item=>item.barcode===code &&
+        (emptyReceiptVariant(item.variant_id)||item.variant_id===row.variant_id)).map(item=>item.factor);
+}
+
+async function verifyReceiptWedgeRow(data,user,flow,code,active) {
+    if(!navigator.onLine)throw new Error('Немає даних про одиницю штрихкоду. Введіть кількість вручну або підключіться до 1С.');
+    const sourceType=receiptSourceType(data);
+    const params={receipt:data.document.id,...(sourceType==='supplier_invoice' ? {partial:'1'} : {})};
+    const request=flow.lookup=new AbortController();
+    const fresh=await receiptResponse(await receiptRequest(params,user,{signal:request.signal,sourceType}));
+    if(!active() || request.signal.aborted)return null;
+    if(!validReceipt(fresh) || fresh.document.id!==data.document.id || receiptSourceType(fresh)!==sourceType ||
+        receiptStage(fresh)!==receiptStage(data))throw new Error('Не вдалося перевірити одиницю в 1С. Оновіть накладну.');
+    if(fresh.revision!==data.revision || receiptReadOnly(fresh)){
+        receiptState.conflict=true;
+        updateReceiptSummary();
+        throw new Error('Накладна змінилася в 1С. Оновіть її перед скануванням.');
+    }
+    const verified=receiptScanMatches(fresh,code).filter(row=>receiptWedgeUnitFactors(row,code).length);
+    if(!verified.length)throw new Error('1С не підтвердила одиницю штрихкоду для цієї накладної. Введіть кількість вручну.');
+    if(verified.length!==1)throw new Error('Штрихкод відповідає кільком позиціям. Виберіть рядок вручну.');
+    const [match]=verified;
+    const row=data.lines.find(item=>item.line===match.line && item.product_id===match.product_id &&
+        item.variant_id===match.variant_id && item.unit_factor===match.unit_factor);
+    if(!row)throw new Error('Одиниця або характеристика рядка змінилася. Оновіть накладну.');
+    row.scan_codes=[...(row.scan_codes||[]).filter(item=>item.barcode!==code),...match.scan_codes.filter(item=>item.barcode===code)];
+    if(!row.barcodes.includes(code))row.barcodes.push(code);
+    invalidateReceiptBarcodeIndex(data);
+    saveReceiptCache(data,user).catch(()=>{});
+    return row;
+}
+
 async function drainReceiptWedge() {
     if(receiptWedgeWorking || !receiptWedgeQueue.length)return;
     const notice=document.getElementById('receiptWedgeNotice');
@@ -116,18 +150,24 @@ async function drainReceiptWedge() {
             const task=receiptWedgeQueue.shift();
             if(task.data!==receiptState.data || task.user!==currentUser)continue;
             if(!receiptScanActive())receiptScanFlow={user:task.user,data:task.data,history:[],sequence:0};
+            const flow=receiptScanFlow;
+            const active=()=>receiptWedgeAvailable() && receiptScanFlow===flow && task.data===receiptState.data && task.user===currentUser;
             try {
                 let rows=null,matchedCode=task.code;
                 await handleReceiptScan(task.code,(matched,candidate)=>{rows=matched;matchedCode=candidate;});
-                if(!receiptWedgeAvailable() || task.data!==receiptState.data || task.user!==currentUser)continue;
-                if(!rows)continue;
+                if(!active() || !rows)continue;
+                if(rows.some(row=>!receiptWedgeUnitFactors(row,matchedCode).length)){
+                    const verified=await verifyReceiptWedgeRow(task.data,task.user,flow,matchedCode,active);
+                    if(!verified || !active())continue;
+                    rows=[verified];
+                }
                 if(rows.length!==1)throw new Error('Штрихкод відповідає кільком позиціям. Виберіть рядок вручну.');
                 const row=rows[0];
-                const factors=(row.scan_codes||[]).filter(item=>item.barcode===matchedCode &&
-                    (emptyReceiptVariant(item.variant_id)||item.variant_id===row.variant_id)).map(item=>item.factor);
-                if(factors.some(factor=>!Number.isFinite(factor)||factor<=0||factor!==factors[0]) || (factors.length && !(row.unit_factor>0)))
+                const factors=receiptWedgeUnitFactors(row,matchedCode);
+                const increment=factors[0]/row.unit_factor;
+                if(!factors.length || factors.some(factor=>!Number.isFinite(factor)||factor<=0||factor!==factors[0]) ||
+                    !Number.isFinite(row.unit_factor) || row.unit_factor<=0 || increment<=0 || receiptQuantity(String(increment))===null)
                     throw new Error('Перевірте одиницю товару і введіть кількість вручну.');
-                const increment=factors.length ? factors[0]/row.unit_factor : 1;
                 const quantity=receiptCountAfterScan(row,receiptState.values,increment);
                 if(receiptStage() && quantity>row.expected)throw new Error('Перевищено залишок: '+row.name+'.');
                 applyReceiptScanValue(row,quantity,true);
@@ -138,7 +178,12 @@ async function drainReceiptWedge() {
                 if(receiptPositionActive())refreshReceiptPositionCounts();
                 report(row.name+' · отримано '+fmt(quantity)+' · залишок '+fmt(Math.max(0,row.expected-quantity)));
                 receiptWedgeSignal(true);
-            }catch(error){report(error.message,true);receiptWedgeSignal(false);}
+            }catch(error){
+                if(task.data===receiptState.data && task.user===currentUser && error.name!=='AbortError'){
+                    report(error.message,true);
+                    receiptWedgeSignal(false);
+                }
+            }
         }
     }finally{receiptWedgeWorking=false;}
 }
@@ -303,7 +348,7 @@ function initReceiptWedge() {
             clearTimeout(textTimer);textTimer=null;
             if(composing || !active() || !input.value)return false;
             const raw=input.value;
-            const frame=receiptWedgeFrame(Array.from(raw),[],end,receiptWedgeSettings);
+            const frame=receiptWedgeFrame(Array.from(raw),[],end,receiptWedgeSettings,true);
             input.value='';
             if(diagnostic){
                 diagnosticText=raw;

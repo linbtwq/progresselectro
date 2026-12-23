@@ -1,9 +1,8 @@
 // накладная хранится две недели; незавершённая приёмка остаётся до отправления
 const RECEIPT_KEEP_MS=14*86400000;
 const receiptCacheQueues=new Map();
-function receiptHasPendingDraft(id,user,document) {
+function receiptHasPendingDraft(id,user) {
     if(readJsonSafe('receiptOperation:'+user.id+':'+id,null))return true;
-    if(document && receiptFinished(document) && document.source_type!=='supplier_invoice')return false;
     const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null);
     return draft && draft.status!=='saved' && Object.keys(draft.values||{}).length>0;
 }
@@ -41,7 +40,7 @@ async function recentReceiptItems(user,limit=5) {
     const index=await localDB.load('receipts:index:'+user.id)||{};
     const items=Object.entries(index).map(([id,entry])=>{
         const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null),finished=receiptFinished(entry.document);
-        const pending=receiptHasPendingDraft(id,user,entry.document);
+        const pending=receiptHasPendingDraft(id,user);
         const checked=Object.values(draft?.values||{}).filter(value=>typeof receiptQuantity==='function' ? receiptQuantity(value)!==null : /^\d+(?:[.,]\d{0,3})?$/.test(String(value))).length;
         return {...entry,id,pending,checked:finished ? entry.lineCount : Math.min(checked,entry.lineCount||checked),lastUsed:Math.max(entry.lastOpenedAt||entry.downloadedAt||0,draft?.updatedAt||0)};
     }).filter(entry=>receiptVisible(entry.document) && entry.lastUsed && (entry.pending || (!entry.hiddenFromRecents && Date.now()-entry.downloadedAt<RECEIPT_KEEP_MS)))
@@ -66,10 +65,10 @@ async function pruneReceiptCache(user,now=Date.now()) {
             }
         }
         for(const [id,entry] of Object.entries(index)) {
-            if(now-entry.downloadedAt<RECEIPT_KEEP_MS || receiptHasPendingDraft(id,user,entry.document))continue;
+            if(now-entry.downloadedAt<RECEIPT_KEEP_MS || receiptHasPendingDraft(id,user))continue;
             await localDB.remove('receipt:v1:'+user.id+':'+id);
             const draft=readJsonSafe('receiptDraft:'+user.id+':'+id,null);
-            if(draft && (draft.status==='saved' || receiptFinished(entry.document)))localStorage.removeItem('receiptDraft:'+user.id+':'+id);
+            if(draft?.status==='saved')localStorage.removeItem('receiptDraft:'+user.id+':'+id);
             delete index[id];
         }
         await localDB.save(key,index);await localDB.remove('receipts:list:'+user.id);return index;
@@ -77,7 +76,7 @@ async function pruneReceiptCache(user,now=Date.now()) {
 }
 async function loadReceiptCache(id,user) {
     const index=await localDB.load('receipts:index:'+user.id)||{};
-    if(index[id] && Date.now()-index[id].downloadedAt>=RECEIPT_KEEP_MS && !receiptHasPendingDraft(id,user,index[id].document)){
+    if(index[id] && Date.now()-index[id].downloadedAt>=RECEIPT_KEEP_MS && !receiptHasPendingDraft(id,user)){
         await pruneReceiptCache(user);return undefined;
     }
     const data=await localDB.load('receipt:v1:'+user.id+':'+id);

@@ -26,7 +26,8 @@ const {webcrypto}=require('node:crypto');
         localStorage:{setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
         readJsonSafe:(key,fallback)=>storage.has(key)?JSON.parse(storage.get(key)):fallback,
         showConfirmDialog:async()=>true,saveReceiptCache:async()=>{},updateReceiptListCache:async()=>{},
-        receiptFinished:doc=>doc.accepted===true
+        receiptFinished:doc=>doc.accepted===true,shipmentSending:false,shipmentReviewPending:false,
+        selectWorkspacePage:page=>{element(page).hidden=false;}
     });
     vm.runInContext(fs.readFileSync('javascript/features/receipts.js','utf8'),ctx);
     const run=code=>vm.runInContext(code,ctx);
@@ -64,8 +65,14 @@ const {webcrypto}=require('node:crypto');
     ctx.restoreReceiptDraft(structuredClone(invoice),user);
     ctx.navigator.onLine=true;
     loseResponse=true;
-    await ctx.submitReceiptStage(true);
+    ctx.renderReceiptRecents=()=>{};
+    element('receiptsPage').hidden=true;
+    ctx.retryPendingReceiptStage();
+    assert.equal(posts,0,'returning online in a different tab does not send from the hidden receipt');
+    ctx.openReceipts();
+    await new Promise(setImmediate);
     assert.equal(created,1);
+    assert.equal(posts,1,'returning to the open receipt retries the pending stage');
     assert(storage.has('receiptOperation:worker:bill'));
     loseResponse=false;
     await ctx.submitReceiptStage(true);

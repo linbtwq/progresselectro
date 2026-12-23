@@ -106,6 +106,7 @@ function openReceipts() {
     if (!currentUser || shipmentSending || shipmentReviewPending) return;
     selectWorkspacePage('receiptsPage');
     renderReceiptRecents();
+    retryPendingReceiptStage();
     if (!receiptState.data && (!receiptState.loaded || Date.now()-(receiptState.listCheckedAt||0)>=60000)) loadReceiptList();
 }
 async function receiptRequest(params, user, options = {}) {
@@ -650,6 +651,6 @@ function initReceipts() {
     window.addEventListener('online',retryPendingReceiptStage);
 }
 function retryPendingReceiptStage() {
-    if(document.getElementById('receiptsPage')?.hidden || document.getElementById('receiptDocument')?.hidden)return;
+    if(!navigator.onLine || document.getElementById('receiptsPage')?.hidden || document.getElementById('receiptDocument')?.hidden)return;
     if(receiptStageOperation())submitReceiptStage(true);
 }

@@ -19,12 +19,22 @@ function showUnmatchedBarcode(code, user) {
 }
 
 function offerUnmatchedBarcode(dialog, user) {
-    if (!unmatchedScan || unmatchedScan.user !== user) return;
+    const pending=unmatchedScan;
+    if (!pending || pending.user !== user) return;
     const section=dialog.querySelector('.goods-barcodes');
-    const button=document.createElement('button'); button.type='button'; button.className='action-btn btn-secondary'; button.textContent='Підставити сканований код '+unmatchedScan.code;
+    const add=section.querySelector('[data-barcode-add]');
+    const form=section.querySelector('form');
+    const input=form.querySelector('input');
+    const button=document.createElement('button'); button.type='button'; button.className='action-btn btn-secondary'; button.textContent='Підставити сканований код '+pending.code;
     button.addEventListener('click',()=>{
-        if (currentUser !== user || !unmatchedScan) return;
-        section.open=true; section.querySelector('[data-barcode-add]')?.click(); section.querySelector('input').value=unmatchedScan.code; unmatchedScan=null; button.remove(); section.querySelector('input').focus();
+        if (currentUser !== user || unmatchedScan!==pending || add.disabled || add.hidden) return;
+        section.open=true;
+        add.click();
+        if(form.hidden)return;
+        input.value=pending.code;
+        unmatchedScan=null;
+        button.remove();
+        input.focus();
     });
     section.before(button);
 }

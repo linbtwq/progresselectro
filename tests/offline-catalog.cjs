@@ -11,6 +11,10 @@ const vm = require('node:vm');
     const localDB = {
         load: async key => data.get(key),
         save: async (key, value) => data.set(key, structuredClone(value)),
+        saveCreatedGoods: async (user,product) => {
+            const key='catalog:created:'+user,previous=data.get(key)||[];
+            data.set(key,[...previous.filter(item=>item.id!==product.id),structuredClone(product)]);
+        },
         saveCatalogCheckpoint:async(key,index,items,checkpoint)=>{checkpoints++;data.set(key+':page:'+index,structuredClone(items));data.set(key+':pending',structuredClone(checkpoint));},
         commitCatalog: async (key, value) => {
             data.set(key, structuredClone(value));
@@ -21,6 +25,7 @@ const vm = require('node:vm');
     let interrupted = true;
     let rejectPage = false;
     let secondPageRemoved = false;
+    let createdOnServer = false;
     const reused = [];
     let cachedPagesSupported = false;
     let checkToken = 'window-one';
@@ -43,8 +48,8 @@ const vm = require('node:vm');
             if (cursor && interrupted) throw new Error('disconnected');
             const page = cursor
                 ? {schema:1, items:[item('2',['12345678','87654321'])], next_cursor:''}
-                : {schema:1, items:[item('1')], next_cursor:secondPageRemoved ? '' : '1'};
-            page.fingerprint = cursor ? 'page-two' : secondPageRemoved ? 'page-one-short' : 'page-one';
+                : {schema:1, items:[item('1'),...(createdOnServer ? [item('03',['AB 12'])] : [])], next_cursor:secondPageRemoved ? '' : '1'};
+            page.fingerprint = cursor ? 'page-two' : createdOnServer ? 'page-one-created' : secondPageRemoved ? 'page-one-short' : 'page-one';
             if (params.get('fingerprint') === page.fingerprint) {
                 delete page.items;
                 page.unchanged = true;
@@ -120,5 +125,33 @@ const vm = require('node:vm');
     assert.equal(requests.length, countBeforeCheck + 1, 'expired server window must check page fingerprints');
     await ctx.loadGoodsData({manual:true,silent:true});
     assert.match(data.get('catalog:v1:a').checkToken, /manual/);
+    const created=ctx.normalizeGoods({...item('03',['AB 12']),name:'Щойно створено'});
+    navigator.onLine=false;
+    assert.equal(await ctx.rememberCreatedGoods(created,ctx.currentUser),true);
+    assert.equal(data.get('catalog:v1:a').items.length,1,'pending creation leaves server offsets and fingerprints intact');
+    ctx.cancelGoodsLoad();
+    ctx.goodsData=[];
+    vm.runInContext('catalogSavedAt=0',ctx);
+    await ctx.loadGoodsData({silent:true});
+    await ctx.searchGoodsByBarcode('AB 12',{barcodeOnly:true});
+    assert.match(box.innerHTML,/Щойно створено/,'new item survives a reload without a network connection');
+
+    navigator.onLine=true;
+    createdOnServer=true;
+    await ctx.loadGoodsData({manual:true,silent:true});
+    assert.deepEqual(Array.from(ctx.goodsData,product=>product.code),['1','03']);
+    assert.equal(ctx.goodsData[1].name,'Кабель 03','server snapshot takes precedence once it confirms the item');
+    ctx.cancelGoodsLoad();
+    ctx.currentUser={id:'b'};
+    ctx.goodsData=[];
+    vm.runInContext('catalogSavedAt=0',ctx);
+    navigator.onLine=false;
+    await ctx.loadGoodsData({silent:true});
+    const standalone=ctx.normalizeGoods(item('04',['CASE 24']));
+    assert.equal(await ctx.rememberCreatedGoods(standalone,ctx.currentUser),true);
+    ctx.cancelGoodsLoad();
+    ctx.goodsData=[];
+    await ctx.loadGoodsData({silent:true});
+    assert.deepEqual(Array.from(ctx.goodsData,product=>product.code),['04'],'created goods are restored without a full snapshot and stay scoped to their user');
     console.log('PASS: catalog resume, complete snapshot, alternate barcode, offline search, failed refresh preserves data');
 })().catch(error => { console.error(error); process.exitCode = 1; });

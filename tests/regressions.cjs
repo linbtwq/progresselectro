@@ -81,7 +81,7 @@ function context(extra = {}) {
     let selectedPage;
     let savedQuantity;
     const order = context({currentUser:{id:'a'},navigator:{onLine:false},document:{getElementById:orderElement},
-        newRequestId:()=> 'order-id', selectWorkspacePage:id=>{ selectedPage = id; },
+        newRequestId:()=> 'order-id', readJsonSafe:(_,fallback)=>fallback, selectWorkspacePage:id=>{ selectedPage = id; },
         goodsPhotoHtml:()=>'',escapeHtml:String,money:String});
     order.read('javascript/shipment.js');
     order.read('javascript/features/shipmentDraft.js');

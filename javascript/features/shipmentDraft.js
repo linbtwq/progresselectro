@@ -7,6 +7,12 @@ function sameShipmentSource(left, right) {
 // возвращает отдельный ключ черновика для каждого пользователя
 function shipmentDraftKey() { return currentUser ? 'customerOrderDraft:' + currentUser.id : null; }
 
+function shipmentOperationKey(user=currentUser) { return user ? 'customerOrderOperation:' + user.id : null; }
+function pendingShipment(user=currentUser) {
+    const key=shipmentOperationKey(user);
+    return key ? readJsonSafe(key,null) : null;
+}
+
 function readShipmentDraftItems() {
     const key = shipmentDraftKey();
     const items = key ? readJsonSafe(key, null)?.items : null;

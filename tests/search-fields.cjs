@@ -30,5 +30,8 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
  ctx.navigator.onLine=false;ctx.goodsData=[{code:'00012345',name:'Code only',barcodes:[]}];ctx.goodsIndexBuilt=false;node('goodsSearch').value='00012345';
  await barcodeSearch('00012345',{barcodeOnly:true,keepInput:true});assert.equal(shown.at(-1).items.length,0);assert.equal(node('goodsSearch').value,'00012345');
  await barcodeSearch('00012345');assert.equal(shown.at(-1).items.length,1,'legacy scanner retains its code fallback');
+ ctx.goodsData=[{code:'spaced',barcode:'AB 12'},{code:'compact',barcode:'AB12'}];ctx.goodsIndexBuilt=false;
+ await barcodeSearch(' AB 12 ',{barcodeOnly:true,keepInput:true});
+ assert.deepEqual(codes(shown.at(-1).items),['spaced'],'exact barcode search trims the ends and preserves internal spaces');
  console.log('PASS: isolated name/code/barcode matches, complete barcodes, leading zeroes, dimensions, keyboard layout, renamed items, field indicators, long numeric queries, server limits, stale replies, typed input and legacy scanner compatibility');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -356,7 +356,7 @@ async function searchGoodsByBarcode(barcode, {barcodeOnly=false,keepInput=false}
     cancelGoodsSearch();
     const seq = _searchSeq;
     _searchAbort = new AbortController();
-    const clean = String(barcode || '').replace(/\s+/g, '');
+    const clean = String(barcode || '').trim();
     if (!clean) return;
 
     const input = document.getElementById('goodsSearch');

@@ -110,18 +110,12 @@ async function submitReceiptNewGoods(event) {
         }));
         if(data?.ok!==true || data.item?.id!==step.requestId || data.item.barcode!==step.code || !data.item.code)
             throw new Error('1С не підтвердила створення товару. Повторіть збереження.');
-        if(currentUser===flow.user){
-            const item=normalizeGoods(data.item);
-            const index=goodsData.findIndex(product=>product.id===item.id || product.code===item.code);
-            if(index===-1)goodsData.push(item);
-            else goodsData[index]=item;
-            goodsIndexBuilt=false;
-            loadGoodsData({silent:true}).catch(()=>{});
-        }
+        const cached=currentUser===flow.user && await rememberCreatedGoods(normalizeGoods(data.item),flow.user);
         if(!active())return;
         step.busy=false;
         closeReceiptScanChoice();
-        showToast('Товар створено в каталозі. Для приймання потрібен рядок у накладній.');
+        showToast(cached ? 'Товар створено в каталозі. Для приймання потрібен рядок у накладній.' :
+            'Товар створено в 1С. Не вдалося зберегти його для роботи офлайн.',!cached);
     } catch(failure){
         if(active())error.textContent=failure.message==='Failed to fetch' ? 'Немає зв’язку з 1С. Повторіть збереження після підключення.' : failure.message;
     } finally {

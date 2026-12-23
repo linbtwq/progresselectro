@@ -12,6 +12,7 @@ function cancelGoodsLoad() {
     catalogCapabilityCheckedAt = 0;
     lastCatalogCheckMetrics = null;
     catalogSnapshot=null;catalogSnapshotUser=null;
+    pendingCreatedGoods.clear();
 }
 
 let catalogSavedAt = 0;
@@ -19,6 +20,19 @@ let lastCatalogCheckMetrics = null;
 const CATALOG_REFRESH_INTERVAL = 60000;
 let catalogCapabilityCheckedAt = 0;
 let catalogSnapshot=null, catalogSnapshotUser=null;
+const pendingCreatedGoods=new Map();
+
+async function rememberCreatedGoods(item,user) {
+    pendingCreatedGoods.set(item.id,item);
+    goodsData=[...goodsData.filter(product=>product.id!==item.id),item];
+    goodsIndexBuilt=false;
+    catalogCapabilityCheckedAt=0;
+    let cached=true;
+    try { await localDB.saveCreatedGoods(user.id,item); }
+    catch { cached=false; }
+    if(currentUser===user && navigator.onLine)loadGoodsData({silent:true}).catch(()=>{});
+    return cached;
+}
 
 function renderCatalogStatus(text) {
     const status = document.getElementById('offlineCatalogStatus');
@@ -85,6 +99,11 @@ async function downloadGoodsData({silent, manual}) {
         const stored=catalogSnapshot && meta?.savedAt===catalogSnapshot.savedAt && catalogSnapshotUser===user.id ? catalogSnapshot :
             await (localDB.loadCatalogSnapshot ? localDB.loadCatalogSnapshot(key) : localDB.load(key)).catch(()=>null);
         if (!active()) return;
+        const created=await localDB.load('catalog:created:'+user.id).catch(()=>null);
+        if (!active()) return;
+        if(Array.isArray(created)){
+            for(const item of created)if(!pendingCreatedGoods.has(item.id))pendingCreatedGoods.set(item.id,item);
+        }
         catalogSnapshot=stored;catalogSnapshotUser=user.id;
         if (stored?.savedAt > catalogSavedAt && Array.isArray(stored.items)) {
             const first = !catalogSavedAt;
@@ -96,6 +115,14 @@ async function downloadGoodsData({silent, manual}) {
             if (!goodsData.length && Array.isArray(cached)) {
                 goodsData = cached.map(normalizeGoods).filter(item => item.type !== 'folder');
                 goodsIndexBuilt = false;
+            }
+        }
+        if(pendingCreatedGoods.size){
+            const loaded=new Set(goodsData.map(item=>item.id));
+            const missing=[...pendingCreatedGoods.values()].filter(item=>!loaded.has(item.id));
+            if(missing.length){
+                goodsData=[...goodsData,...missing];
+                goodsIndexBuilt=false;
             }
         }
         if (!navigator.onLine) {
@@ -303,7 +330,8 @@ async function fetchCatalogPage(url, signal) {
 }
 
 function applyCatalog(saved) {
-    goodsData = saved.items;
+    for(const item of saved.items)pendingCreatedGoods.delete(item.id);
+    goodsData = [...saved.items,...pendingCreatedGoods.values()];
     goodsIndexBuilt = false;
     catalogSavedAt = saved.savedAt;
     lastLoadedAt = saved.savedAt;

@@ -124,12 +124,6 @@ async function handleReceiptScan(code, hardware, candidates=receiptBarcodeCandid
         else showReceiptScanChoice(matchedCode,matches,false);
     };
     const matchProducts=(products,candidate)=>flow.data.lines.filter(row=>products.some(product=>product.id===row.product_id || product.code===row.code) && receiptBarcodeVariantMatches(row,candidate));
-    const acceptCatalog=(matches,candidate)=>{
-        for(const row of matches)if(!row.barcodes.includes(candidate))row.barcodes.push(candidate);
-        invalidateReceiptBarcodeIndex(flow.data);
-        saveReceiptCache(flow.data,flow.user).catch(()=>{});
-        return accept(matches,candidate);
-    };
     for(const candidate of candidates){
         const matches=receiptScanMatches(flow.data,candidate);
         if(matches.length)return accept(matches,candidate);
@@ -146,7 +140,7 @@ async function handleReceiptScan(code, hardware, candidates=receiptBarcodeCandid
             const products=goodsByBarcode.get(candidate)||[];
             if(!products.length)continue;
             const matches=matchProducts(products,candidate);
-            if(matches.length)return acceptCatalog(matches,candidate);
+            if(matches.length)return accept(matches,candidate);
             outside={products,candidate};
         }
         if(!outside){
@@ -157,7 +151,7 @@ async function handleReceiptScan(code, hardware, candidates=receiptBarcodeCandid
                 const products=result.items.map(normalizeGoods).filter(item=>item.type!=='folder');
                 if(!products.length)continue;
                 const matches=matchProducts(products,candidate);
-                if(matches.length)return acceptCatalog(matches,candidate);
+                if(matches.length)return accept(matches,candidate);
                 outside={products,candidate};
             }
         }
@@ -244,6 +238,7 @@ function chooseReceiptScanRow(line) {
         document.getElementById('receiptScanSearch').hidden=true;document.getElementById('receiptScanChoices').replaceChildren();
         const apply=document.getElementById('receiptScanApply');apply.hidden=false;apply.disabled=false;apply.textContent='Додати код і продовжити';
         document.getElementById('receiptScanContinue').hidden=true;
+        openReceiptScanChoice();
     } else {
         closeReceiptScanChoice();acceptReceiptScannedRow(row,code);
         if(!receiptScanStep && !(typeof receiptPositionActive==='function' && receiptPositionActive()))resumeReceiptCamera();
@@ -267,7 +262,9 @@ function updateReceiptScanTotal() {
     let total=null;try{if(addition!==null)total=receiptCountAfterScan(step.selected,receiptState.values,addition);}catch{}
     const base=receiptReceived(step.selected);
     document.getElementById('receiptScanTotal').textContent='Вже прийнято: '+(base===null ? 'перевірте кількість' : fmt(base))+' · додаємо: '+(addition===null ? '—' : fmt(addition))+' · разом: '+(total===null ? '—' : fmt(total))+' '+step.selected.unit;
-    document.getElementById('receiptScanApply').disabled=total===null;
+    const exceedsBalance=receiptStage() && total!==null && total>step.selected.expected;
+    document.getElementById('receiptScanApply').disabled=total===null || exceedsBalance;
+    document.getElementById('receiptScanError').textContent=exceedsBalance ? 'Кількість перевищує залишок за рахунком.' : '';
 }
 async function submitReceiptScanChoice() {
     if(!receiptScanActive() || !receiptScanStep || receiptScanStep.busy)return;
@@ -277,7 +274,11 @@ async function submitReceiptScanChoice() {
     if(step.mode==='quantity') {
         const quantity=receiptQuantity(document.getElementById('receiptScanQuantity').value);
         if(quantity===null){error.textContent='Введіть кількість від нуля, до трьох знаків після коми.';return;}
-        try{applyReceiptScanValue(row,receiptCountAfterScan(row,receiptState.values,quantity));resumeReceiptCamera();}catch(failure){error.textContent=failure.message;}
+        try{
+            const total=receiptCountAfterScan(row,receiptState.values,quantity);
+            if(receiptStage() && total>row.expected)throw new Error('Кількість перевищує залишок за рахунком.');
+            applyReceiptScanValue(row,total);resumeReceiptCamera();
+        }catch(failure){error.textContent=failure.message;}
         return;
     }
     if(step.mode!=='barcode')return;

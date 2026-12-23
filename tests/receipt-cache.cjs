@@ -16,8 +16,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert.equal((await ctx.receiptCachedList(other,{from:'20261201',to:'20261231',q:''})).length,0);
  const finished=document('a');finished.document.accepted=true;
  await ctx.saveReceiptCache(finished,user);
- assert.equal(await ctx.loadReceiptCache('a',user),undefined,'remote completion ends expired draft retention');
- assert(!drafts.has('receiptDraft:one:a'),'expired draft of completed receipt is removed');
+ assert((await ctx.loadReceiptCache('a',user)).document.accepted,'remote completion must not discard an unsent draft');
+ assert.equal(JSON.parse(drafts.get('receiptDraft:one:a')).values[1],'0','an unsent explicit zero survives cache pruning of completed receipts');
  drafts.set('receiptDraft:one:a',JSON.stringify({status:'saved',values:{1:'0'}}));await ctx.pruneReceiptCache(user);assert.equal(await ctx.loadReceiptCache('a',user),undefined,'expired submitted receipt must not reappear');
  db.set('receipt:v1:one:legacy',document('legacy'));const migrated=await ctx.loadReceiptCache('legacy',user);assert.equal(migrated.document.id,'legacy');assert.equal(db.get('receipts:index:one').legacy.downloadedAt,now);
  console.log('PASS: 14-day retention, pending drafts protected, submitted cleanup, concurrent saves, offline filtering, user isolation, legacy migration');

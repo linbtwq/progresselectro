@@ -28,7 +28,7 @@ const source=path=>fs.readFileSync(path,'utf8');
 
     let draft=null,confirmed=false,prompt,opened=0;
     const history=vm.createContext({currentUser:user,navigator:{onLine:true},shipmentSending:false,shipmentReviewPending:false,
-        readShipmentDraftItems:()=>draft?.items || [],shipmentDraftKey:()=> 'draft',showToast(){},
+        readShipmentDraftItems:()=>draft?.items || [],shipmentDraftKey:()=> 'draft',pendingShipment:()=>null,showToast(){},
         localStorage:{setItem:(_,value)=>{draft=JSON.parse(value);}},newRequestId:()=> 'new-id',openShipmentPage:()=>{opened++;},
         isOrderableStock:item=>item.quantity>0 && item.price>0,sameShipmentSource:(a,b)=>a.organization_id===b.organization_id && a.store_id===b.store_id,
         apiBase:'http://store',shipmentTotal:items=>items.reduce((sum,item)=>sum+item.qty*item.price,0),

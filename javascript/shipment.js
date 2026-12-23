@@ -10,6 +10,7 @@ function resetShipmentPage() {
     closeQuantityKeyboard(false);
     shipmentItems = [];
     shipmentRequestId = null;
+    shipmentSending = false;
 }
 
 function initShipmentPage() {
@@ -19,6 +20,7 @@ function initShipmentPage() {
     });
     grid.addEventListener('click', event => {
         if (shipmentSending || shipmentReviewPending) return;
+        if (pendingShipment()) return showToast('Спочатку перевірте результат попереднього відправлення.',true);
         const input = event.target.closest('.qty-input');
         if (input) return openQuantityKeyboard(input);
         const button = event.target.closest('.qty-btn');
@@ -32,6 +34,7 @@ function initShipmentPage() {
     grid.addEventListener('keydown', event => {
         if (shipmentSending || shipmentReviewPending || !event.target.matches('.qty-input') || !['Enter', ' '].includes(event.key)) return;
         event.preventDefault();
+        if (pendingShipment()) return showToast('Спочатку перевірте результат попереднього відправлення.',true);
         openQuantityKeyboard(event.target);
     });
 }
@@ -144,9 +147,11 @@ function updateShipmentSummary() {
     const count = shipmentItems.length;
     const total = shipmentTotal(shipmentItems);
     const documents = document.getElementById('shipmentDocuments');
+    const pending = pendingShipment();
     const organizations = new Set(shipmentItems.map(item => item.source?.organization_id).filter(Boolean));
-    documents.textContent = organizations.size > 1 ? 'Для одного замовлення виберіть товари однієї організації.' : '';
-    documents.hidden = organizations.size <= 1;
+    documents.textContent = pending ? 'Очікуємо підтвердження 1С. Повторне відправлення перевірить те саме замовлення.' :
+        organizations.size > 1 ? 'Для одного замовлення виберіть товари однієї організації.' : '';
+    documents.hidden = !pending && organizations.size <= 1;
     const countLabel = document.getElementById('shipmentCount');
     const plural = new Intl.PluralRules('uk').select(count);
     const unit = {one: 'позиція', few: 'позиції', many: 'позицій'};
@@ -154,9 +159,11 @@ function updateShipmentSummary() {
     countLabel.hidden = !count;
     document.getElementById('shipmentStart').hidden = Boolean(count);
     document.getElementById('shipmentGrid').hidden = !count;
-    document.getElementById('shipmentFooter').hidden = !count;
+    document.getElementById('shipmentFooter').hidden = !count && !pending;
     document.getElementById('shipmentSummary').innerHTML = `<span>Разом</span><b>${money(total)} ₴</b>`;
-    document.getElementById('shipmentSendBtn').disabled = !count || shipmentSending || organizations.size > 1;
+    const submit=document.getElementById('shipmentSendBtn');
+    submit.disabled = shipmentSending || (!pending && (!count || organizations.size > 1));
+    if (!shipmentSending) submit.textContent = pending ? 'Повторити відправлення' : 'Оформити замовлення';
     saveShipmentDraft();
 }
 
@@ -164,14 +171,15 @@ async function submitShipment() {
     if (!currentUser || shipmentSending || shipmentReviewPending) return;
     closeQuantityKeyboard();
 
+    const reviewUser = currentUser;
+    const pending = pendingShipment(reviewUser);
     const groups = shipmentGroups();
-    const items = groups.flatMap(group => group.items.map(item => ({
+    const items = pending?.reviewItems || groups.flatMap(group => group.items.map(item => ({
         ...item, name: [item.name, item.variant, group.store].filter(Boolean).join(' · ')
     })));
     if (!items.length) return showToast('Додайте хоча б одну позицію', true);
     if (!navigator.onLine) return showToast('Немає мережі. Чернетку збережено.', true);
 
-    const reviewUser = currentUser;
     const reviewSeq = _shipmentLoadSeq;
     const overlay = document.getElementById('shipmentPage');
     const total = shipmentTotal(items);
@@ -180,8 +188,8 @@ async function submitShipment() {
     overlay.inert = true;
     let confirmed = false;
     try {
-        confirmed = await showConfirmDialog({title:'Перевірте замовлення',
-            message: 'Документів у 1С: 1 · Позицій: ' + items.length,
+        confirmed = await showConfirmDialog({title:pending ? 'Повторити відправлення?' : 'Перевірте замовлення',
+            message: pending ? 'Перевіримо попереднє відправлення з цими самими позиціями.' : 'Документів у 1С: 1 · Позицій: ' + items.length,
             receiptItems: items,
             receiptTotal: total, okText:'Відправити в 1С', cancelText:'Редагувати'});
     } finally { shipmentReviewPending = false; overlay.inert = false; }
@@ -193,43 +201,77 @@ async function submitShipment() {
         items,
         ...(source ? {source: {organization_id: source.organization_id, store_id: source.store_id}} : {})
     }));
-    const payload = {
+    const payload = pending?.payload || {
         point_id: '0',
         technician_id: reviewUser.id,
-        request_id: shipmentRequestId || newRequestId(),
+        request_id: /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(shipmentRequestId || '') ? shipmentRequestId : newRequestId(),
         order_sources: orderGroups
     };
 
     const btn = document.getElementById('shipmentSendBtn');
-    const historyItems = shipmentItems.filter(item => item.qty > 0).map(item => ({...item,source:item.source ? {...item.source} : undefined}));
+    const historyItems = pending?.historyItems || shipmentItems.filter(item => item.qty > 0).map(item => ({...item,source:item.source ? {...item.source} : undefined}));
 
     const sendingUser = currentUser;
     const draftKey = shipmentDraftKey();
+    const operationKey=shipmentOperationKey(sendingUser);
     shipmentSending = true;
+    btn.disabled = true;
+    btn.textContent = 'Перевіряємо 1С…';
 
-    // убираем черновик после того, как 1с вернет номер заказа
-    const validDocument = document => document?.ok === true && document.document_type === 'customer_order' && Boolean(document.doc_number);
-    await submitDocument({
-        endpoint: 'customer-order',
-        validateResponse: validDocument,
-        payload, btn,
-        successText: '',
-        errorPrefix: 'Не вдалося додати',
-        onSuccess: (response, conductError) => {
-            saveInvoiceHistory(sendingUser, {request_id: payload.request_id, items:historyItems}, response, conductError);
-            clearShipmentDraft(draftKey);
-            if (currentUser !== sendingUser) return;
-            shipmentSending = false;
-            shipmentItems = [];
-            shipmentRequestId = newRequestId();
-            refreshShipmentRows();
-            loadShipmentOrganization();
-            showConfirmDialog({title: conductError ? 'Замовлення створено з помилкою' : 'Замовлення створено',
-                message: conductError ? 'Перевірте замовлення в 1С перед повторною відправкою.' : 'Сервер підтвердив створення замовлення.',
-                documentResult: shipmentDocumentResult(response, items, conductError), okText: 'Зрозуміло', cancelText: 'Закрити'});
+    const clearOperation=()=>{
+        if(pendingShipment(sendingUser)?.payload.request_id!==payload.request_id)return false;
+        localStorage.removeItem(operationKey);
+        return true;
+    };
+    try {
+        const response=await fetchWithTimeout(apiBase+'/customer-order?order_request_schema=1',{
+            cache:'no-store',headers:{'X-User-Code':sendingUser.id}
+        });
+        if(!response.ok)throw new Error('Не вдалося перевірити готовність 1С приймати замовлення.');
+        if((await response.json())?.order_request_schema!==1)throw new Error('Оновіть HTTP-модуль 1С для безпечного повтору замовлення. Чернетку збережено.');
+        if(currentUser!==sendingUser || _shipmentLoadSeq!==reviewSeq)return;
+        const currentOperation=pendingShipment(sendingUser);
+        if(currentOperation?.payload.request_id!==pending?.payload.request_id){
+            showToast('Стан відправлення змінився. Перевірте поточне замовлення.',true);
+            return;
         }
-    });
-
-    shipmentSending = false;
-    if (currentUser === sendingUser) updateShipmentSummary();
+        if(!pending)localStorage.setItem(operationKey,JSON.stringify({payload,reviewItems:items,historyItems}));
+        const validDocument = document => document?.ok === true && document.document_type === 'customer_order' &&
+            document.request_id === payload.request_id && Boolean(document.doc_number);
+        btn.disabled = false;
+        btn.textContent = pending ? 'Повторити відправлення' : 'Оформити замовлення';
+        await submitDocument({
+            endpoint: 'customer-order',
+            validateResponse: validDocument,
+            payload, btn,
+            successText: '',
+            errorPrefix: 'Не вдалося додати',
+            onRejected: clearOperation,
+            onSuccess: (response, conductError) => {
+                saveInvoiceHistory(sendingUser, {request_id: payload.request_id, items:historyItems}, response, conductError);
+                if(pendingShipment(sendingUser)?.payload.request_id!==payload.request_id)return;
+                // Keep the confirmed operation until the draft is gone so that a reload can only retry the same order.
+                try { localStorage.removeItem(draftKey); clearOperation(); }
+                catch {
+                    if(currentUser===sendingUser)showToast('1С підтвердила замовлення, але чернетку не вдалося очистити. Повтор перевірить той самий документ.',true);
+                    return;
+                }
+                if (currentUser !== sendingUser) return;
+                shipmentItems = [];
+                shipmentRequestId = newRequestId();
+                refreshShipmentRows();
+                loadShipmentOrganization();
+                showConfirmDialog({title: conductError ? 'Замовлення створено з помилкою' : 'Замовлення створено',
+                    message: conductError ? 'Перевірте замовлення в 1С перед повторною відправкою.' : 'Сервер підтвердив створення замовлення.',
+                    documentResult: shipmentDocumentResult(response, items, conductError), okText: 'Зрозуміло', cancelText: 'Закрити'});
+            }
+        });
+    } catch (error) {
+        if(currentUser===sendingUser)showToast(error.message || 'Не вдалося підготувати відправлення замовлення.',true);
+    } finally {
+        if (currentUser === sendingUser && _shipmentLoadSeq===reviewSeq) {
+            shipmentSending = false;
+            updateShipmentSummary();
+        }
+    }
 }
