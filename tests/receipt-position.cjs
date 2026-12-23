@@ -5,11 +5,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
         if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,disabled:false,innerHTML:'',dataset:{},focus(){},scrollIntoView(){},replaceChildren(){},setAttribute(){},querySelector:()=>null,classList:{add(){},remove(){},toggle(){},contains:()=>false}});
         return elements.get(id);
     };
-    const row=(line,expected)=>({line,product_id:'p'+line,code:String(line),name:'Товар '+line,expected,quantity:expected,unit:'шт',barcodes:['code'+line]});
+    const row=(line,expected)=>({line,product_id:'p'+line,code:String(line),name:'Товар '+line,expected,quantity:expected,unit:'шт',unit_factor:1,barcodes:['code'+line]});
     const data={receipt_schema:1,acceptance_schema:1,revision:'v1',readonly:false,document:{id:'receipt',accepted:false},lines:[row(1,10),row(2,3)]};
     let cameraClosed=0,cameraResumed=0,navigated=null,confirm=false,posted=0;
     let now=1000,tick,closeCamera;
-    const ctx=vm.createContext({console,currentUser:user,goodsData:[],_goodsResults:[],goodsIndexBuilt:false,fmt:String,escapeHtml:String,
+    const ctx=vm.createContext({console,currentUser:user,goodsData:[],goodsByCode:new Map(),buildGoodsIndex(){},_goodsResults:[],goodsIndexBuilt:false,fmt:String,escapeHtml:String,
         navigator:{onLine:true},AbortController,document:{getElementById:element,querySelectorAll:()=>[],querySelector:()=>null},
         readJsonSafe:(key,fallback)=>drafts.has(key)?JSON.parse(drafts.get(key)):fallback,
         localStorage:{setItem:(key,value)=>drafts.set(key,value),removeItem:key=>drafts.delete(key)},
@@ -35,12 +35,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     data.lines[1].article='ART-001';
     ctx.findReceiptPosition('ART-001');assert.deepEqual(choices,{lines:[1,2],manual:true});
     Object.assign(ctx,{openReceiptPositionMatch:openMatch,handleReceiptScan:scan,showReceiptScanChoice:chooseMatch});
-    ctx.receiptPositionScanned(data.lines[1],'code2');
-    assert.equal(run('receiptPositionState.mode'),'wrong');assert.equal(Object.keys(run('receiptState.values')).length,0,'wrong item cannot alter actual quantities');
-    assert(element('positionConfirm').disabled);
-    ctx.receiptPositionScanned(data.lines[0],'code1');
-    assert.equal(run('receiptPositionState.mode'),'quantity');assert(element('positionConfirm').disabled,'blank quantity is not zero confirmation');
-    assert.equal(element('positionCamera').hidden,false,'camera preview remains visible while entering quantities');
+    await ctx.handleReceiptScan('code2');
+    assert.equal(run('receiptPositionState.line'),2);
+    assert.equal(run('receiptPositionState.mode'),'quantity');
+    assert.equal(Object.keys(run('receiptState.values')).length,0,'scanning never saves without confirmation');
+    await ctx.handleReceiptScan('code1');
+    assert.equal(run('receiptPositionState.mode'),'quantity');
+    assert.equal(element('positionQuantity').value,'1');
+    assert.equal(element('positionConfirm').disabled,false);
+    assert.equal(element('positionCamera').hidden,true,'quantity entry releases the camera');
     assert.equal(ctx.receiptPositionCanScan(),false,'decoding must wait for quantity confirmation');
     for(const key of ['0',',','1','2','5','9'])ctx.handleReceiptPositionKey(key);
     assert.equal(element('positionQuantity').value,'0,125','keypad must limit fractions to three digits');
@@ -57,6 +60,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     await ctx.leaveReceiptPosition('next');assert.equal(navigated,null,'canceling navigation keeps an unconfirmed quantity');
     assert.equal(element('positionQuantity').value,'4');assert.equal(run('receiptState.values[1]'),'0');
     confirm=true;await ctx.leaveReceiptPosition('next');assert.equal(navigated,2);assert.equal(run('receiptState.values[1]'),'0','leaving cannot apply an unconfirmed number');
+    let drained=0;ctx.drainReceiptWedge=()=>{drained++;assert.equal(ctx.receiptPositionActive(),false);};
+    await ctx.leaveReceiptPosition('list');assert.equal(drained,1,'leaving quantity for the list immediately resumes the pending scanner queue');
+    delete ctx.drainReceiptWedge;
     reset();ctx.openBarcodeScanner=async()=>ctx.receiptPositionScanned(data.lines[0],'code1');
     await ctx.startReceiptPositionCamera();assert.equal(run('receiptPositionState.mode'),'quantity','instant recognition must not be overwritten by camera fallback');
     reset();
@@ -83,15 +89,28 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     ctx.chooseReceiptScanRow(1);
     assert.equal(element('receiptScanApply').disabled,false,'a new barcode does not inherit the disabled quantity button');
     await ctx.submitReceiptScanChoice();assert.equal(posted,1);assert.equal(cameraResumed,0,'saving a barcode must proceed to quantity entry');assert.equal(run('receiptPositionState.mode'),'quantity');
-    assert.equal(element('positionQuantity').value,'');assert(element('positionConfirm').disabled);
+    assert.equal(element('positionQuantity').value,'1');assert(!element('positionConfirm').disabled);
     reset();
     ctx.openReceiptPosition=openPosition;
     ctx.renderReceiptPosition=()=>{};
+    let scannerFocused=0;element('receiptWedgeInput').focus=()=>{scannerFocused++;};
+    Object.assign(ctx,{receiptWedgeTextInput:true,receiptWedgeSettings:{mode:'wedge'},receiptWedgeAvailable:()=>true});
+    ctx.openReceiptPosition(2);
+    assert.equal(scannerFocused,1,'moving to another item keeps the text scanner ready');
+    ctx.beginReceiptPositionQuantity();assert.equal(scannerFocused,2,'entering quantity keeps the text scanner ready');
+    ctx.receiptWedgeTextInput=false;
+    reset();
     const scanOverlay=element('receiptScanOverlay');
     let active=false;
-    scanOverlay.classList.add=()=>{active=true;};
+    scanOverlay.classList.add=()=>{
+        assert.equal(closeCamera,null,'camera must release before the overlay opens');
+        active=true;
+    };
     scanOverlay.classList.remove=()=>{active=false;};
+    let released=false;
+    closeCamera=()=>{released=true;};
     ctx.showReceiptScanChoice('NEXT',[],true,true);
+    assert.equal(released,true);
     ctx.chooseReceiptScanRow(2);
     assert.equal(run('receiptPositionState.line'),2);
     assert.equal(run('receiptScanStep.selected.line'),2);
@@ -100,6 +119,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     assert.equal(posted,1,'moving to the other row must not submit it');
     ctx.closeReceiptScanChoice();
     assert.equal(active,false);
+    let cardOpened=false;
+    closeCamera=()=>{};
+    ctx.openGoodsDetails=async (_item,_trigger,_batch,options)=>{
+        assert.equal(closeCamera,null,'manual barcode entry must also release the camera');
+        assert.equal(options.barcodes.addContext.receipt_line,1);
+        cardOpened=true;
+    };
+    ctx.openReceiptProduct(1);
+    assert.equal(cardOpened,true);
+    reset();
+    ctx.goodsByBarcode=new Map();
+    ctx.normalizeGoods=product=>product;
+    ctx.remoteSearchGoods=async()=>({items:[]});
+    await ctx.handleReceiptScan('DIRECT');
+    assert.equal(run('receiptScanStep.mode'),'barcode');
+    assert.equal(run('receiptScanStep.selected.line'),1,'unknown barcode goes straight to binding the current row');
+    assert.match(element('receiptScanDescription').textContent,/DIRECT → Товар 1/);
+    ctx.closeReceiptScanChoice();
     reset();
     ctx.receiptRequest=async(_params,_user,options)=>{
         posted++;
@@ -116,15 +153,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     assert(!data.lines[0].barcodes.includes('NEXT'));
     assert(data.lines[1].barcodes.includes('NEXT'));
     assert.equal(active,false);
+    ctx.receiptResponse=async()=>{throw new Error('Цей штрихкод уже належить іншому товару.');};
+    ctx.showReceiptScanChoice('TAKEN',[],true);
+    await ctx.submitReceiptScanChoice();
+    assert.match(element('receiptScanError').textContent,/належить іншому товару/);
+    assert.equal(active,true,'the rejected binding stays open');
+    assert(!data.lines[1].barcodes.includes('TAKEN'));
+    ctx.closeReceiptScanChoice();
     reset();
     run('receiptState.data.partial_schema=1');
     ctx.beginReceiptPositionQuantity(false);
     element('positionQuantity').value='11';
     ctx.updateReceiptPositionQuantity();
-    assert.equal(element('positionConfirm').disabled,true);
-    assert.match(element('positionError').textContent,/перевищує залишок/);
+    assert.equal(element('positionConfirm').disabled,false);
+    assert.match(element('positionQuantityTotal').textContent,/більше за накладну/);
     await ctx.confirmReceiptPosition();
-    assert.equal(ctx.receiptReviewed(data.lines[0]),false,'the stage cannot confirm quantities over its remaining balance');
+    assert.equal(run('receiptState.values[1]'),'11','the stage can confirm overdelivery');
+    ctx.beginReceiptPositionQuantity(false);
+    element('positionQuantity').value='12345678';
+    ctx.updateReceiptPositionQuantity();
+    assert.equal(element('positionQuantity').value,'0');
     run('delete receiptState.data.partial_schema');
     reset();let release;ctx.openBarcodeScanner=()=>new Promise(resolve=>release=resolve);
     const opening=ctx.startReceiptPositionCamera();run('receiptPositionState={user:currentUser,data:testData,line:2,mode:"scanning"}');
@@ -140,5 +188,5 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
     allowed=true;const detecting=camera.startScanLoop();allowed=false;const beforeSchedule=scheduled;
     finishDetection([{rawValue:'late-frame'}]);await detecting;
     assert.equal(handled,0,'an in-flight frame cannot interrupt quantity entry');assert(scheduled>beforeSchedule,'paused camera must schedule a future recognition attempt');
-    console.log('PASS: wrong item protection, explicit zero, decimal keypad, additive scans, manual replacement, draft save, row filters, navigation cancellation, camera transitions, visible preview, paused recognition, stale frame/camera and readonly');
+    console.log('PASS: scanned row selection, prefilled quantity, explicit confirmation, overflow reset, overdelivery, current-row binding and camera lifecycle');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -45,6 +45,8 @@
 .receiving-summary [data-receipt-view="pending"] b { color:var(--warning); }
 #receiptDocument .receipt-scan-button { background:var(--receiving-blue); margin-top:12px; }
 #receiptDocument .receipt-search { margin:8px 0; }
+#receiptDocument .receipt-search { display:grid; gap:6px; }
+#receiptLineSort { min-height:44px; min-width:0; width:100%; padding:6px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); }
 .receiving-table-heading, .receiving-row { display:grid; grid-template-columns:minmax(0,1fr) 44px 52px 42px; gap:5px; align-items:center; }
 .receiving-table-heading { padding:12px 8px; background:var(--surface-2); border-radius:10px 10px 0 0; color:var(--text-muted); font-size:.68rem; text-align:center; }
 .receiving-table-heading span:first-child { text-align:left; }
@@ -122,7 +124,7 @@
 #receiptPosition:is([data-state="quantity"],[data-state="manual"]) .scanner-controls { display:none; }
 #receiptPosition:is([data-state="quantity"],[data-state="manual"]) .position-camera-fallback { padding:4px; gap:3px; font-size:.6rem; }
 #receiptPosition:is([data-state="quantity"],[data-state="manual"]) .position-camera-fallback button { padding:3px; font-size:.6rem; }
-#barcodeScannerOverlay.scanner-inline { position:relative; inset:auto; width:100%; height:100%; display:none; padding:0; border-radius:12px; }
+#barcodeScannerOverlay.scanner-inline { position:relative; z-index:0; inset:auto; width:100%; height:100%; display:none; padding:0; border-radius:12px; }
 #barcodeScannerOverlay.scanner-inline.active { display:block; }
 .scanner-inline .scanner-box { max-width:none; }
 .scanner-inline .scanner-target { height:85px; width:80%; border-radius:10px; }
@@ -198,7 +200,7 @@ body.dark-theme .position-scan, html.dark-theme-boot .position-scan, body.dark-t
 #wedgeBrowserInfo { display:block; overflow-wrap:anywhere; color:var(--text-muted); }
 #wedgeNativeStatus { white-space:pre-line; overflow-wrap:anywhere; }
 .receipt-wedge-input { display:none; }
-.receipt-wedge-mode .receipt-wedge-input { display:grid; gap:4px; margin-bottom:8px; font-size:.82rem; }
+.receipt-wedge-mode .receipt-wedge-input:not([hidden]) { display:grid; gap:4px; margin-bottom:8px; font-size:.82rem; }
 .receipt-wedge-input input { box-sizing:border-box; min-width:0; width:100%; min-height:44px; padding:7px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); }
 .receipt-wedge-mode #receiptDocument .receiving-header { margin-bottom:6px; padding:6px 8px; }
 .receipt-wedge-mode #receiptDocument .receipt-work-panel { padding:6px; margin-bottom:6px; }

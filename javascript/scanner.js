@@ -222,7 +222,7 @@ async function openBarcodeScanner(continueBatch = false, onResult = null, option
 // блок 3. цикл распознавания
 //
 // защита от параллельных detect().
-// если видео на паузе — не убиваем цикл, а ждём.
+// если видео на паузе не убиваем цикл, а ждём.
 // между кадрами пауза 150 мс чтобы не жечь батарею.
 // ============================================================
 
@@ -309,6 +309,8 @@ async function handleBatchBarcode(code) {
     }
 }
 
+
+
 // ============================================================
 // блок 4. закрытие сканера
 //
@@ -376,22 +378,9 @@ function closeBarcodeScanner() {
 }
 
 // ============================================================
-// блок 5. возврат на вкладку
-//
-// если пользователь свернул вкладку во время скана,
-// браузер поставит видео на паузу.
-// при возврате надо запустить play() и цикл заново.
+// В фоне освобождаем камеру и отменяем незавершённое распознавание.
 // ============================================================
 
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-
-    const overlay = document.getElementById('barcodeScannerOverlay');
-    if (!overlay || !overlay.classList.contains('active')) return;
-
-    const video = document.getElementById('scannerVideo');
-    if (video && video.paused) {
-        video.play().catch(() => {});
-        if (!_scanTimerId) startScanLoop();
-    }
+    if(document.visibilityState==='hidden' && document.getElementById('barcodeScannerOverlay')?.classList.contains('active'))closeBarcodeScanner();
 });

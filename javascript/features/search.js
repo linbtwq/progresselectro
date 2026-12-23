@@ -313,8 +313,7 @@ async function runGoodsSearch(query) {
     appWrapper.classList.add('has-results');
 
     if (_goodsSearchField==='barcode' || (_goodsSearchField==='all' && /^\d{8,}$/.test(query))) {
-        searchGoodsByBarcode(query,{barcodeOnly:_goodsSearchField==='barcode',keepInput:_goodsSearchField==='barcode'});
-        return;
+        return searchGoodsByBarcode(query,{barcodeOnly:_goodsSearchField==='barcode',keepInput:_goodsSearchField==='barcode'});
     }
 
     const local = typeof catalogSavedAt !== 'undefined' && catalogSavedAt ? localSearchGoods(query) : [];
@@ -327,9 +326,24 @@ async function runGoodsSearch(query) {
     _searchAbort = new AbortController();
     if (local.length) renderGoodsResults(local, query, false);
     else resultsContainer.innerHTML = goodsSkeletonHtml();
-    let result;
+    const signal=_searchAbort.signal,field=_goodsSearchField;
+    let result,filtered;
     try {
-        result = await remoteSearchGoods(query, _searchAbort.signal);
+        result = await remoteSearchGoods(query, signal);
+        if(seq!==_searchSeq)return;
+        filtered=filterGoodsSearchField(result.items,query,field);
+        if(!filtered.length && local.length && ['name','all'].includes(field)){
+            // 1С ищет буквальную подстроку. Для другой раскладки или порядка слов
+            // получаем кандидатов по опорному слову и снова проверяем весь запрос.
+            const variants=[query,switchGoodsKeyboard(query)];
+            const alternate=variants.flatMap(value=>value.match(/[\p{L}\p{N}]{2,}/gu)||[])
+                .sort((left,right)=>right.length-left.length)
+                .find(token=>token.toLowerCase()!==query.toLowerCase() && local.some(item=>String(item.name ?? item.Name).toLowerCase().includes(token.toLowerCase())));
+            if(alternate){
+                result=await remoteSearchGoods(alternate,signal);
+                filtered=filterGoodsSearchField(result.items,query,'name');
+            }
+        }
     } catch (err) {
         if (err.name === 'AbortError') return;
         if (seq !== _searchSeq) return;
@@ -342,13 +356,9 @@ async function runGoodsSearch(query) {
     }
     if (seq !== _searchSeq) return;
     // ошибки отображения не маскируются под сетевой сбой
-    const filtered=filterGoodsSearchField(result.items,query,_goodsSearchField);
-    const merged = new Map(local.map(item => [String(item.code ?? item.Code), item]));
-    for (const item of filtered) {
-        const key = String(item.code ?? item.Code);
-        merged.set(key, {...merged.get(key), ...item});
-    }
-    renderGoodsResults([...merged.values()], query, true, result.truncated);
+    const cachedByCode = new Map(local.map(item => [String(item.code ?? item.Code), item]));
+    const current=filtered.map(item=>({...cachedByCode.get(String(item.code ?? item.Code)),...item}));
+    renderGoodsResults(current, query, true, result.truncated);
     if (result.truncated) resultsContainer.insertAdjacentHTML('beforeend', '<p class="search-note">'+(_goodsSearchField==='all' ? 'Показано перші ' + result.items.length + ' товарів.' : '1С повернула лише першу частину результатів. Відбір застосовано до отриманих товарів.')+' Уточніть пошук.</p>');
 }
 
@@ -382,33 +392,43 @@ async function searchGoodsByBarcode(barcode, {barcodeOnly=false,keepInput=false}
     const matches = goodsByBarcode.get(clean);
     const byCode = goodsByCode.get(clean);
     const local = matches?.length ? matches : !barcodeOnly && byCode ? [byCode] : [];
-    if (local.length) {
-        renderGoodsResults(local, clean, false, false, matches?.length ? 'barcode' : 'code');
-        return _goodsResults;
-    }
+    const localField=matches?.length ? 'barcode' : 'code';
+    if(local.length)renderGoodsResults(local,clean,false,false,localField);
 
     if (!navigator.onLine) {
+        if(local.length)return _goodsResults;
         if (typeof catalogSavedAt !== 'undefined' && catalogSavedAt) renderGoodsResults([], clean, false, false, 'barcode');
         else renderCachedGoodsSearch(clean, 'Повний каталог ще не збережено.',barcodeOnly ? 'barcode' : 'all');
         return;
     }
-    if (resultsContainer) resultsContainer.innerHTML = goodsSkeletonHtml();
+    if (resultsContainer && !local.length) resultsContainer.innerHTML = goodsSkeletonHtml();
+    const signal=_searchAbort.signal;
     try {
-        const result = await remoteSearchGoods(clean, _searchAbort.signal, true);
-        const items = result.items;
+        const result = await remoteSearchGoods(clean, signal, true);
+        let items=result.items,field='barcode';
+        if(seq!==_searchSeq)return;
+        if(!items.length && !barcodeOnly && byCode){
+            const byCodeResult=await remoteSearchGoods(clean,signal);
+            items=byCodeResult.items.filter(item=>String(item.code ?? item.Code)===clean);
+            field='code';
+        }
 
         if (seq !== _searchSeq) return;
         if (!items.length) {
             if (typeof showUnmatchedBarcode === 'function') setTimeout(() => { if (seq === _searchSeq && currentUser) showUnmatchedBarcode(clean, currentUser); }, 0);
-            resultsContainer.innerHTML = emptyStateHtml(`Товар зі штрихкодом ${clean} не знайдено`, '36px 20px', 'search');
+            renderGoodsResults([],clean,true,false,'barcode');
             showToast(`Не знайдено: ${clean}`, true);
             return;
         }
-        renderGoodsResults(items, clean, true, false, 'barcode');
+        renderGoodsResults(items, clean, true, false, field);
         showToast(`Знайдено: ${items[0].name || 'товар'}`, false);
         return _goodsResults;
     } catch (err) {
         if (seq !== _searchSeq || err.name === 'AbortError') return;
+        if(local.length){
+            resultsContainer?.insertAdjacentHTML('afterbegin','<p class="search-source-note">Не вдалося перевірити в 1С. Показано збережені товари.</p>');
+            return _goodsResults;
+        }
         if (resultsContainer) resultsContainer.innerHTML = emptyStateHtml('Помилка пошуку', '36px 20px', 'alert');
         showToast('Помилка пошуку за штрихкодом', true);
     }

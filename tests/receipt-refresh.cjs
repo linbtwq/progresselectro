@@ -24,5 +24,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  await ctx.saveReceiptListCache(user,{from:'20261201',to:'20261231',q:''},[data.document],null);
  await ctx.updateReceiptListCache(user,{...data.document,sum:50});assert.equal((await ctx.loadReceiptListCache(user,{from:'20261201',to:'20261231',q:''})).items[0].sum,50);
  assert.equal(await ctx.loadReceiptListCache({id:'other'},{from:'20261201',to:'20261231',q:''}),null);
+ ctx.receiptPositionActive=()=>true;
+ ctx.receiptPositionState={mode:'quantity'};
+ element('positionQuantity').value='6';
+ confirmed=false;resolveRequest=null;
+ const whileEditing=ctx.openReceipt('receipt');while(!resolveRequest)await new Promise(setImmediate);
+ const initialRenders=renders;resolveRequest({...changed,revision:'v3'});await whileEditing;
+ assert.equal(renders,initialRenders,'a new background revision must not replace an open quantity');
+ assert.equal(element('positionQuantity').value,'6');assert.equal(vm.runInContext('receiptState.conflict',ctx),true);
+ resolveRequest=null;const canceledEditing=ctx.openReceipt('receipt',false,{refresh:true});while(!resolveRequest)await new Promise(setImmediate);resolveRequest({...changed,revision:'v3'});await canceledEditing;
+ assert.equal(renders,initialRenders,'canceling manual replacement keeps the in-progress quantity');
  console.log('PASS: cached receipt before network, draft-safe refresh, background conflict, canceled replacement, confirmed replacement, list cache update and user isolation');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -91,7 +91,7 @@
         <label class="menu-item interface-choice" for="interfaceStyle"><span>Інтерфейс</span><select id="interfaceStyle"><option value="photo">Новий — Фото + дія</option><option value="classic">Попередній</option></select></label>
         <details id="wedgeSettings" class="wedge-settings">
             <summary>Діагностика ТЗД</summary>
-            <label>Режим <select id="wedgeMode"><option value="auto">Автоматичний</option><option value="normal">Звичайний</option><option value="wedge">ТЗД</option></select></label>
+            <label>Режим <select id="wedgeMode"><option value="auto">Автоматичний</option><option value="normal">Звичайний</option><option value="wedge">ТЗД · клавіатура</option><option value="intent">ТЗД · Android Broadcast</option></select></label>
             <label>Завершення <select id="wedgeEnd"><option value="auto">Enter, Tab або пауза</option><option value="Enter">Enter</option><option value="Tab">Tab</option><option value="idle">Пауза</option><option value="suffix">Суфікс</option></select></label>
             <label>Пауза, мс <input id="wedgeDelay" type="number" min="30" max="500" value="90"></label>
             <label>Префікс <input id="wedgePrefix" maxlength="24" autocomplete="off"></label>
@@ -215,6 +215,7 @@
                 <div id="receiptDocument" hidden>
                     <header class="receiving-header"><button type="button" id="receiptBack" aria-label="До списку">←</button><span class="receiving-header-title"><strong>Приймання товару</strong><span id="receiptNumber"></span></span><button type="button" id="receiptReload">Оновити</button></header>
                     <p id="receiptWedgeNotice" class="workspace-note" role="status"></p>
+                    <label class="receipt-wedge-input" id="receiptWedgeField">Ввід зі сканера <input id="receiptWedgeInput" type="text" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Торкніться й скануйте"></label>
                     <div id="receiptOverview">
                     <p id="receiptSupplier" class="receiving-supplier"></p><p class="workspace-note" id="receiptDocumentMeta"></p>
                     <p id="receiptAcceptanceState" class="workspace-note receipt-accepted-label" role="status"></p>
@@ -224,14 +225,13 @@
                     </div>
                     <div class="receipt-work-panel">
                     <button type="button" id="receiptWedgeManual">Ввести штрихкод вручну</button>
-                    <label class="receipt-wedge-input">Ввід зі сканера <input id="receiptWedgeInput" type="text" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Торкніться й скануйте"></label>
                     <div class="receiving-summary" id="receiptCounters" aria-label="Стан перевірки товарів">
                         <button type="button" data-receipt-view="all" aria-pressed="true"><span>Позицій</span><b id="receiptCountAll">0</b></button>
                         <button type="button" data-receipt-view="checked" aria-pressed="false"><span>Перевірено</span><b id="receiptCountChecked">0</b></button>
                         <button type="button" data-receipt-view="difference" aria-pressed="false"><span>Розбіжності</span><b id="receiptCountDifference">0</b></button>
                         <button type="button" data-receipt-view="pending" aria-pressed="false"><span>Не перевірено</span><b id="receiptCountPending">0</b></button>
                     </div>
-                    <div class="receipt-search"><input type="search" id="receiptLineSearch" placeholder="Знайти товар у накладній" aria-label="Знайти товар у накладній"></div>
+                    <div class="receipt-search"><input type="search" id="receiptLineSearch" placeholder="Знайти товар у накладній" aria-label="Знайти товар у накладній"><select id="receiptLineSort" aria-label="Сортування позицій"><option value="recent">Останні змінені</option><option value="quantity">За кількістю в накладній</option><option value="alphabet">За алфавітом</option></select></div>
                     <p id="receiptProgress" class="workspace-note"></p><progress id="receiptCheckProgress" class="receipt-check-progress" max="1" value="0" aria-label="Перевірені позиції"></progress></div>
                     <div class="receiving-table-heading" aria-hidden="true"><span>Товар</span><span id="receiptExpectedHeading">Очік.</span><span>Факт.</span><span>Різн.</span></div><div id="receiptLines"></div><button type="button" id="receiptLinesMore" class="action-btn btn-secondary" hidden>Ще товари</button>
                     <div class="receipt-save"><button type="button" id="receiptSave" class="action-btn" disabled>Зберегти в 1С</button></div>
@@ -317,7 +317,6 @@
     <script src="javascript/features/workspace.js"></script>
     <script src="javascript/features/receipt-cache.js"></script>
     <script src="javascript/features/receipts.js"></script>
-    <script src="javascript/features/receipt-new-goods.js"></script>
     <script src="javascript/features/receipt-scanner.js"></script>
     <script src="javascript/features/receipt-position.js"></script>
     <script src="javascript/features/receipt-wedge.js"></script>

@@ -22,18 +22,6 @@ let catalogCapabilityCheckedAt = 0;
 let catalogSnapshot=null, catalogSnapshotUser=null;
 const pendingCreatedGoods=new Map();
 
-async function rememberCreatedGoods(item,user) {
-    pendingCreatedGoods.set(item.id,item);
-    goodsData=[...goodsData.filter(product=>product.id!==item.id),item];
-    goodsIndexBuilt=false;
-    catalogCapabilityCheckedAt=0;
-    let cached=true;
-    try { await localDB.saveCreatedGoods(user.id,item); }
-    catch { cached=false; }
-    if(currentUser===user && navigator.onLine)loadGoodsData({silent:true}).catch(()=>{});
-    return cached;
-}
-
 function renderCatalogStatus(text) {
     const status = document.getElementById('offlineCatalogStatus');
     if (status) status.textContent = text;

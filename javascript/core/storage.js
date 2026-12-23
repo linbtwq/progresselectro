@@ -82,23 +82,6 @@ const localDB = {
         })
     },
 
-    // New items are kept separately until a server snapshot includes them.
-    async saveCreatedGoods(user, item) {
-        const db = await this.getDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(this.store, 'readwrite'), store = tx.objectStore(this.store)
-            const key = 'catalog:created:' + user
-            const request = store.get(key)
-            request.onsuccess = () => {
-                const previous = Array.isArray(request.result) ? request.result : []
-                store.put([...previous.filter(product => product.id !== item.id), item], key)
-            }
-            tx.oncomplete = resolve
-            tx.onabort = () => reject(tx.error)
-            tx.onerror = () => reject(tx.error)
-        })
-    },
-
     // порция и её курсор должны сохраниться вместе, без второй транзакции
     async saveCatalogCheckpoint(key,index,items,checkpoint) {
         const db=await this.getDb()

@@ -122,12 +122,14 @@ public class AppUpdatePlugin extends Plugin {
         worker.execute(() -> {
             try {
                 if (!state().getString("status","idle").equals("ready")) throw new Exception("Спочатку завантажте оновлення");
+                if (newerVersion(call) != saved.getLong("version",0) || !call.getString("sha256","").equals(saved.getString("sha256",""))) {
+                    throw new Exception("Файл оновлення змінився. Перевірте оновлення ще раз.");
+                }
                 verifyApk();
                 getActivity().runOnUiThread(() -> {
                     try {
                         JSObject result=new JSObject();
                         if (Build.VERSION.SDK_INT>=26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
-                            saved.edit().putBoolean("awaitingPermission",true).apply();
                             getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getContext().getPackageName())));
                             result.put("permissionRequired",true);
                         } else { openInstaller(); result.put("opened",true); }
@@ -136,20 +138,6 @@ public class AppUpdatePlugin extends Plugin {
                 });
             } catch (Exception error) { call.reject(error.getMessage()); }
         });
-    }
-    @Override protected void handleOnResume() {
-        if (saved==null || !saved.getBoolean("awaitingPermission",false)) return;
-        saved.edit().putBoolean("awaitingPermission",false).apply();
-        if (Build.VERSION.SDK_INT>=26 && getContext().getPackageManager().canRequestPackageInstalls()) {
-            worker.execute(() -> {
-                try { verifyApk(); getActivity().runOnUiThread(() -> {
-                    try { openInstaller(); } catch (Exception error) { notifyInstallError(); }
-                }); } catch (Exception error) { notifyInstallError(); }
-            });
-        }
-    }
-    private void notifyInstallError() {
-        JSObject result=new JSObject(); result.put("message","Натисніть «Встановити», щоб повторити"); notifyListeners("installError",result);
     }
     private long newerVersion(PluginCall call) throws Exception {
         long version=UpdateRules.integerValue(call.getData().opt("versionCode"));

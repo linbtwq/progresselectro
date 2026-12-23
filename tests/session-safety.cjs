@@ -88,7 +88,7 @@ function key(document,value) {
     for(const [key,value] of Object.entries({apiBaseOverride:'http://test/api',interfaceStyle:'classic',fontScale:'22px',catalogSearchField:'code','receiptDraft:one:doc':'counts','customerOrderDraft:one':'order'}))c.values.set(key,value);
     const before=[...c.values];c.read('app/clearCache.js');c.context.initClearCacheButton();
     c.document.getElementById('clearCacheBtn').click();await tick();await tick();
-    assert.deepEqual([...c.values],before);assert.deepEqual(deleted,['progres-electro-vold']);
+    assert.deepEqual([...c.values],before);assert.deepEqual(deleted,[],'clearing cached catalog data preserves the offline shell');
     for(const fn of c.timers.values())fn();assert.equal(reloads,1);c.timers.clear();
     c.document.getElementById('clearCacheBtn').disabled=false;fail=true;c.document.getElementById('clearCacheBtn').click();await tick();await tick();
     assert.equal(c.document.getElementById('clearCacheBtn').disabled,false);assert.equal(c.timers.size,0,'failed clear must not reload');assert(c.messages.at(-1).includes('Не вдалося'));

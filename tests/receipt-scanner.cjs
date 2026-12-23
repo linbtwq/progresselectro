@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const row={line:1,name:'Лампа',unit:'шт',unit_factor:1,variant_id:'v1',barcodes:['lamp'],scan_codes:[{barcode:'lamp',factor:1,variant_id:'v1'}]};
  const ctx=vm.createContext({console});vm.runInContext(fs.readFileSync('javascript/features/receipt-scanner.js','utf8'),ctx);
  ctx.receiptQuantity=value=>/^\d+(?:\.\d{1,3})?$/.test(String(value))&&Number(value)<1e9?Number(value):null;
- const prompts=[];ctx.receiptScanActive=()=>true;ctx.showReceiptScanQuantity=(row,code)=>prompts.push({row,code});
+ const prompts=[];ctx.receiptScanActive=()=>true;ctx.showReceiptScanQuantity=(row,code,quantity)=>prompts.push({row,code,quantity});
  ctx.acceptReceiptScannedRow(row,'lamp');ctx.acceptReceiptScannedRow({...row,unit:'м'},'lamp');assert.equal(prompts.length,2,'every scan must ask for a quantity, including pieces');
  assert.equal(ctx.receiptScanMatches({lines:[row,{...row,line:2,variant_id:'v2'}]},'lamp').length,1,'variant-specific barcode must not choose another variant');
  assert.equal(ctx.receiptScanMatches({lines:[row,{...row,line:2}]},'lamp').length,2,'duplicate rows must be selected manually');
@@ -16,8 +16,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  ctx.goodsByBarcode=new Map([['cached',[{code:'5912',id:'p1',name:'Лампа'}]]]);ctx.normalizeGoods=raw=>raw;ctx.saveReceiptCache=async()=>{};
  ctx.showReceiptCatalogNotice=(code,text,mode)=>notices.push({code,text,mode});ctx.showReceiptScanChoice=(code,rows,unknown)=>choices.push({code,rows,unknown});
  ctx.flow={data:{lines:[indexed]},user:{id:'user'},sequence:0,history:[]};vm.runInContext('receiptScanFlow=flow',ctx);
- ctx.remoteSearchGoods=async code=>{searches++;if(code==='failure')throw new Error('offline');return {items:code==='outside' ? [{code:'999',id:'p9',name:'Other'}] : code==='wrong-variant' ? [{code:'5912',id:'p1',name:'Лампа'}] : []};};
- await ctx.handleReceiptScan('cached');assert.equal(searches,0);assert(!indexed.barcodes.includes('cached'),'the catalog result does not verify a receipt unit');assert.equal(prompts.at(-1).row,indexed);
+ ctx.remoteSearchGoods=async code=>{
+    searches++;
+    if(code==='failure')throw new Error('offline');
+    if(code==='outside')return {items:[{code:'999',id:'p9',name:'Other'}]};
+    if(code==='different-id')return {items:[{code:'5912',id:'p9',name:'Other'}]};
+    if(code==='package')return {items:[{code:'5912',id:'p1',scan_codes:[{barcode:code,factor:12,variant_id:'v1'}]}]};
+    if(code==='cached'||code==='wrong-variant')return {items:[{code:'5912',id:'p1',name:'Лампа'}]};
+    return {items:[]};
+ };
+ await ctx.handleReceiptScan('cached');assert.equal(searches,1,'the cache does not replace 1C when the document lacks the barcode');
+ assert(!indexed.barcodes.includes('cached'));assert.equal(prompts.at(-1).row,indexed);assert.equal(prompts.at(-1).quantity,null,'an older server cannot verify the package size');
+ await ctx.handleReceiptScan('package');assert.equal(prompts.at(-1).quantity,12);
+ await ctx.handleReceiptScan('different-id');assert.equal(notices.at(-1).mode,'outside','a matching display code cannot override a different 1C reference');
+ ctx.navigator.onLine=false;const offlineRequests=searches;await ctx.handleReceiptScan('cached');assert.equal(searches,offlineRequests);assert.equal(prompts.at(-1).quantity,null);ctx.navigator.onLine=true;
  await ctx.handleReceiptScan('outside');assert.equal(notices.at(-1).mode,'outside');assert.equal(choices.length,0,'catalog-only product must not create a new line');
  indexed.scan_codes.push({barcode:'wrong-variant',variant_id:'v2',factor:1});const beforeVariant=prompts.length;await ctx.handleReceiptScan('wrong-variant');assert.equal(notices.at(-1).mode,'outside');assert.equal(prompts.length,beforeVariant,'catalog lookup must not bypass a mismatched variant');
  await ctx.handleReceiptScan('unknown');assert.equal(choices.at(-1).unknown,true);

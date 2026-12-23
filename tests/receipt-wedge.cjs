@@ -4,8 +4,8 @@ const vm=require('node:vm');
 
 (async()=>{
     const row={line:1,code:'01',name:'Товар',expected:2,unit_factor:1,scan_codes:[{barcode:'00123456',factor:1,variant_id:''}]};
-    const notice={textContent:'',classList:{toggle(){}}};
-    let quantity=0;
+    const notice={textContent:'',classList:{toggle(){},remove(){}}};
+    const scanned=[];
     const context=vm.createContext({
         currentUser:{id:'test'},receiptState:{data:{lines:[row]},values:{}},
         receiptCanEdit:()=>true,receiptPositionActive:()=>false,receiptStage:()=>true,receiptScanActive:()=>true,
@@ -13,11 +13,11 @@ const vm=require('node:vm');
         document:{getElementById:id=>id==='receiptWedgeNotice'?notice:{hidden:false},querySelector:()=>null}
     });
     vm.runInContext(fs.readFileSync('javascript/features/receipt-scanner.js','utf8'),context);
-    const scan=context.handleReceiptScan;
     context.receiptScanActive=()=>true;
-    context.receiptCountAfterScan=(_row,_values,delta)=>quantity+delta;
-    context.applyReceiptScanValue=(_row,value)=>{quantity=value;};
-    context.handleReceiptScan=async(code,found)=>{if(code==='00123456')found([row],code);};
+    context.handleReceiptScan=async code=>{
+        scanned.push(code);
+        vm.runInContext('receiptScanStep={mode:"quantity"}',context);
+    };
     vm.runInContext(fs.readFileSync('javascript/features/receipt-wedge.js','utf8'),context);
     const settings={prefix:'',suffix:'',end:'auto',delay:90};
     const frame=(code,intervals,end,overrides={})=>context.receiptWedgeFrame(Array.from(code),intervals,end,{...settings,...overrides});
@@ -25,6 +25,7 @@ const vm=require('node:vm');
     assert.equal(frame('00123456',Array(7).fill(7),'Tab').code,'00123456');
     assert.equal(frame('00123456',Array(7).fill(7),'idle').code,'00123456');
     assert.equal(frame('00123456',[7,7,70,7,7,7,7],'Enter'),null);
+    assert.equal(frame('012',[70,70],'Enter',{mode:'wedge'}).code,'012');
     assert.equal(frame('012',[7,7],'Enter').code,'012');
     assert.equal(frame('7',[],'Tab').code,'7');
     assert.equal(frame('012',[7,7],'idle'),null,'auto mode does not treat short unframed keyboard bursts as a scan');
@@ -38,56 +39,15 @@ const vm=require('node:vm');
     assert.match(context.receiptDiagnosticMessage(['Unidentified [–/229]'],'00123456',''),/текстовий ввід/);
     assert.match(context.receiptDiagnosticMessage([],'','00123456'),/через Intent/);
     assert.equal(context.summarizeDiagnosticKeys(['ArrowDown','ArrowDown','Enter']), 'ArrowDown ×2 · Enter');
-    await Promise.all([context.enqueueReceiptWedge('00123456'),context.enqueueReceiptWedge('unknown'),context.enqueueReceiptWedge('00123456')]);
-    assert.equal(quantity,2,'an unknown barcode does not stop a repeated scan');
-    await context.enqueueReceiptWedge('00123456');
-    assert.equal(quantity,2,'scans cannot exceed the open amount');
-    assert.match(notice.textContent,/Перевищено/);
-
-    const packageCode='BOX12';
-    const invoiceRow={...row,product_id:'product',expected:30,variant_id:'v1',barcodes:['00123456']};
-    const invoice={revision:'v1',partial_schema:1,document:{id:'invoice',source_type:'supplier_invoice'},lines:[invoiceRow]};
-    let reads=0,factor=12,revision='v1',variant='v1';
-    Object.assign(context,{
-        AbortController,handleReceiptScan:scan,receiptState:{data:invoice,values:{}},
-        buildGoodsIndex(){},goodsByBarcode:new Map([[packageCode,[{id:'product',code:'01'}]]]),
-        receiptSourceType:data=>data.document.source_type,validReceipt:()=>true,receiptReadOnly:()=>false,
-        saveReceiptCache:async()=>{},updateReceiptSummary(){},receiptResponse:async response=>response,
-        receiptRequest:async(params,_user,options)=>{
-            reads++;
-            assert.equal(params.receipt,'invoice');
-            assert.equal(params.partial,'1');
-            assert.equal(options.sourceType,'supplier_invoice');
-            return {...invoice,revision,lines:[{...invoiceRow,barcodes:[...invoiceRow.barcodes,packageCode],
-                scan_codes:[...invoiceRow.scan_codes,{barcode:packageCode,factor,variant_id:variant}]}]};
-        }
-    });
-    vm.runInContext('receiptScanFlow={user:currentUser,data:receiptState.data,sequence:0}',context);
-    quantity=0;
-    await context.enqueueReceiptWedge(packageCode);
-    assert.equal(quantity,0,'offline catalog-only scan must not assume one piece');
-    assert.equal(reads,0);
-    assert(!invoiceRow.barcodes.includes(packageCode),'unverified mapping must not enter the draft');
-    context.navigator.onLine=true;
-    variant='v2';
-    await context.enqueueReceiptWedge(packageCode);
-    assert.equal(quantity,0,'a different characteristic must not be counted');
-    variant='v1';
-    await context.enqueueReceiptWedge(packageCode);
-    assert.equal(quantity,12,'the first scan uses the authoritative unit coefficient');
-    assert.equal(invoiceRow.scan_codes.at(-1).factor,12);
-    context.navigator.onLine=false;
-    await context.enqueueReceiptWedge(packageCode);
-    assert.equal(quantity,24,'subsequent offline scans use the verified mapping');
-    assert.equal(reads,2);
-    await context.enqueueReceiptWedge(packageCode);
-    assert.equal(quantity,24,'a package cannot exceed the stage balance');
-    context.navigator.onLine=true;
-    invoiceRow.scan_codes=invoiceRow.scan_codes.filter(record=>record.barcode!==packageCode);
-    revision='v2';
-    await context.enqueueReceiptWedge(packageCode);
-    assert.equal(quantity,24,'changed receipt cannot receive an automatic increment');
-    assert.equal(context.receiptState.conflict,true);
+    await Promise.all([context.enqueueReceiptWedge('00123456'),context.enqueueReceiptWedge('012'),context.enqueueReceiptWedge('SECOND')]);
+    assert.deepEqual(scanned,['00123456'],'queue pauses until the first quantity is confirmed');
+    for (const code of ['012','SECOND']) {
+        vm.runInContext('receiptScanStep=null',context);
+        await context.drainReceiptWedge();
+        assert.equal(scanned.at(-1),code);
+    }
+    assert.equal(context.receiptScanSuggestedQuantity(row,'00123456'),1);
+    assert.equal(context.receiptScanSuggestedQuantity({...row,scan_codes:[{barcode:'BOX',factor:12,variant_id:''}]},'BOX'),12);
     const events = new Map(), css = new Map(), classes = new Map();
     const listen = target => (event, callback) => events.set(target + ':' + event, callback);
     const viewport = {height: 618, addEventListener: listen('visual')};
@@ -120,5 +80,43 @@ const vm=require('node:vm');
     window.innerHeight = 315;
     events.get('window:resize')();
     assert.equal(classes.get('wedge-keyboard-open'), true, 'WebView resizing the layout viewport also works');
+    const fields=new Map(),manualKeys=[];
+    const field=id=>{
+        if(!fields.has(id))fields.set(id,{id,dataset:{},classList:{contains:()=>false,add(){},remove(){}},addEventListener:listen(id),add(){},appendChild(){}});
+        return fields.get(id);
+    };
+    Object.assign(document,{getElementById:id=>id==='receiptWedgeNotice'?notice:field(id),querySelector:()=>null,createElement:field});
+    document.documentElement.classList.contains=name=>classes.get(name)===true;
+    const input=field('positionQuantity');input.matches=()=>true;
+    document.activeElement=input;
+    let now=0,idle;
+    Object.assign(context,{Option:function(){},MutationObserver:class{observe(){}},innerWidth:361,localStorage:{getItem:()=>null},renderGoodsSearchPrompt(){},
+        performance:{now:()=>now},setTimeout:fn=>{idle=fn;return 1;},clearTimeout:()=>{idle=null;},
+        handleReceiptPositionKey:key=>manualKeys.push(key),receiptPositionActive:()=>true,focusReceiptPositionControl(){}});
+    vm.runInContext('receiptScanStep=null;var receiptPositionState={mode:"quantity"}',context);
+    context.initReceiptWedge();
+    const type=(key,gap=7)=>{
+        now+=gap;
+        const event={key,target:input,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
+        events.get('document:keydown')(event);
+        return event.defaultPrevented;
+    };
+    for(const key of '4827')assert.equal(type(key),true);
+    assert.equal(type('Enter'),true,'scanner Enter must not confirm the open quantity');
+    assert.deepEqual(manualKeys,[],'digits of a barcode never enter the focused quantity');
+    assert.deepEqual(Array.from(vm.runInContext('receiptWedgeQueue',context),task=>task.code),['4827']);
+    assert.equal(type('6',1000),true);idle();
+    assert.deepEqual(manualKeys,['6'],'a separated manual keystroke still edits the quantity');
+    assert.equal(type('Enter',150),false,'a separate manual Enter can confirm');
+    const injection={target:input,inputType:'insertText',data:'109876',defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
+    events.get('document:beforeinput')(injection);
+    assert.equal(injection.defaultPrevented,true);
+    idle();
+    assert.deepEqual(Array.from(vm.runInContext('receiptWedgeQueue',context),task=>task.code),['4827','109876']);
+    assert.equal(vm.runInContext('receiptWedgeTextInput',context),true);
+    vm.runInContext('receiptWedgeSettings.end="Enter"',context);
+    events.get('document:beforeinput')({...injection,data:'4567'});
+    assert.equal(type('Enter'),true);
+    assert.deepEqual(Array.from(vm.runInContext('receiptWedgeQueue',context),task=>task.code),['4827','109876','4567']);
     console.log('PASS: HID frames, timing, suffixes, leading zeros, GS1, consecutive scans and quantity limits');
 })().catch(error=>{console.error(error);process.exitCode=1;});

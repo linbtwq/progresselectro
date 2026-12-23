@@ -111,10 +111,7 @@
 .receipt-scan-choice { display:grid; gap:8px; }
 .receipt-scan-choice button { padding:12px; text-align:left; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); }
 .receipt-scan-choice small { display:block; margin-top:4px; color:var(--text-muted); }
-.receipt-scan-choice[hidden], .receipt-new-goods[hidden] { display:none; }
-.receipt-new-goods fieldset { display:grid; gap:10px; min-inline-size:0; margin:0; padding:0; border:0; }
-.receipt-new-goods label { display:grid; gap:4px; }
-.receipt-new-goods :is(input,select,button), #receiptUnknownActions button { min-height:48px; }
+.receipt-scan-choice[hidden] { display:none; }
 .receipt-scan-input { width:100%; min-height:54px; padding:12px; margin-top:8px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text-heading); font-size:1.25rem; }
 #receiptScanOverlay .modal-footer { flex-direction:column; align-items:stretch; }
 .receipt-camera-result { position:absolute; inset: auto 12px calc(88px + env(safe-area-inset-bottom)); z-index:3; display:grid; gap:8px; padding:14px; border-radius:14px; background:#151b23ee; color:white; font-size:.9rem; }

@@ -84,8 +84,9 @@ function renderAppUpdateNotes() {
 }
 function renderAppUpdate() {
     const action=document.getElementById('appUpdateAction');if(!action)return;
-    const state=appUpdateState,ready=state.status==='ready',downloading=state.status==='downloading';
-    const version=appUpdateRelease?.versionName || state.versionName || '';
+    const state=appUpdateState,current=appUpdateStateMatchesRelease();
+    const ready=current && state.status==='ready',downloading=current && state.status==='downloading';
+    const version=appUpdateRelease?.versionName || '';
     document.getElementById('appUpdateTitle').textContent=ready?'Оновлення готове':version?'Оновлення '+version:'Оновлення застосунку';
     document.getElementById('appUpdateVersions').textContent=[appUpdateInstalled?.versionName?'У вас '+appUpdateInstalled.versionName:'',version?'Нова версія '+version:''].filter(Boolean).join(' · ');
     const status=document.getElementById('appUpdateStatus');
@@ -93,10 +94,10 @@ function renderAppUpdate() {
         :ready?appUpdateInstallNotice || 'Файл скачано й перевірено. Натисніть «Встановити», коли буде зручно.':appUpdateRelease?'Розмір: '+appUpdateSize(appUpdateRelease.size):'Перевіряємо оновлення…';
     const progress=document.getElementById('appUpdateProgress');progress.hidden=!downloading;progress.value=state.progress||0;
     const error=document.getElementById('appUpdateError');
-    if(state.status==='error'){error.textContent=state.error || 'Не вдалося скачати оновлення';error.hidden=false;}
+    if(current && state.status==='error' && error.hidden){error.textContent=state.error || 'Не вдалося скачати оновлення';error.hidden=false;}
     document.getElementById('appUpdateStop').hidden=!downloading;document.getElementById('appUpdateStop').disabled=appUpdateBusy;
     action.disabled=appUpdateBusy || downloading || (!ready && !appUpdateRelease);
-    action.textContent=ready?'Встановити':downloading?'Завантажуємо…':state.status==='error'?'Спробувати ще раз':'Оновити';
+    action.textContent=ready?'Встановити':downloading?'Завантажуємо…':current && state.status==='error'?'Спробувати ще раз':'Оновити';
     const button=document.getElementById('appUpdateBtn');if(button)button.textContent=ready?'Встановити оновлення':downloading?'Оновлення завантажується…':'Перевірити оновлення';
 }
 function showAppUpdatePanel() {
@@ -116,11 +117,6 @@ function refreshAppUpdateState() {
     appUpdateRead=(async()=>{
         try {
             appUpdateState=await appUpdateNative.getState();
-            if(appUpdateState.releaseInfo){
-                const previous=appUpdateRelease;
-                appUpdateRelease=validateAppUpdateInfo(appUpdateState.releaseInfo,appUpdateState.versionCode);
-                if(previous?.sha256!==appUpdateRelease.sha256 || previous?.versionCode!==appUpdateRelease.versionCode)renderAppUpdateNotes();
-            }
             renderAppUpdate();
         } finally {
             appUpdateRead=null;clearTimeout(appUpdateTimer);
@@ -130,15 +126,47 @@ function refreshAppUpdateState() {
     })();
     return appUpdateRead;
 }
+function sameAppUpdateRelease(first,second) {
+    return !!first && !!second && first.versionCode===second.versionCode && first.sha256===second.sha256;
+}
+function appUpdateStateMatchesRelease() {
+    return sameAppUpdateRelease({versionCode:appUpdateState.versionCode,sha256:appUpdateState.sha256 ?? appUpdateState.releaseInfo?.sha256},appUpdateRelease);
+}
+async function latestAppUpdate() {
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+    try {
+        const response=await fetch('https://api.github.com/repos/linbtwq/progresselectro/releases/latest',{cache:'no-store',signal:controller.signal});
+        if(response.status===404)return null;
+        if(!response.ok)throw new Error('Не вдалося перевірити оновлення');
+        const release=await response.json(),versionCode=Number(/^android-(\d+)$/.exec(release.tag_name)?.[1]);
+        const asset=release.assets?.find(item=>item.name==='ProgresElectro.apk' && item.state==='uploaded');
+        if(!asset || !Number.isSafeInteger(versionCode))throw new Error('Не вдалося прочитати дані оновлення');
+        if(versionCode<=appUpdateInstalled.versionCode)return null;
+        if(appUpdateRelease?.versionCode===versionCode && asset.digest){
+            if(asset.digest==='sha256:'+appUpdateRelease.sha256)return validateAppUpdateInfo(appUpdateRelease,versionCode,asset);
+        }
+        return validateAppUpdateInfo(await appUpdateNative.getReleaseInfo({versionCode}),versionCode,asset);
+    }finally{clearTimeout(timeout);}
+}
 async function runAppUpdateAction() {
-    if(appUpdateBusy)return;
+    if(appUpdateBusy || !appUpdateRelease)return;
     appUpdateBusy=true;document.getElementById('appUpdateError').hidden=true;renderAppUpdate();
     try {
-        if(appUpdateState.status==='ready'){
-            const result=await appUpdateNative.install();
-            appUpdateInstallNotice=result?.permissionRequired?'Дозвольте встановлення з Прогрес Електро й поверніться до застосунку.':'Підтвердіть встановлення у вікні Android.';
-        } else if(appUpdateRelease) {
-            appUpdateState=await appUpdateNative.download({versionCode:appUpdateRelease.versionCode,versionName:appUpdateRelease.versionName,sha256:appUpdateRelease.sha256,size:appUpdateRelease.size});
+        const offered=appUpdateRelease;
+        appUpdateRelease=await latestAppUpdate();
+        if(!appUpdateRelease){renderAppUpdateNotes();appUpdateError(new Error('Це оновлення більше недоступне.'));return;}
+        if(!sameAppUpdateRelease(offered,appUpdateRelease)){
+            renderAppUpdateNotes();appUpdateError(new Error('З’явилася інша версія. Перегляньте зміни й підтвердьте оновлення.'));return;
+        }
+        await refreshAppUpdateState();
+        const current=appUpdateStateMatchesRelease();
+        const {versionCode,versionName,sha256,size}=appUpdateRelease;
+        if(current && appUpdateState.status==='ready'){
+            const result=await appUpdateNative.install({versionCode,sha256});
+            appUpdateInstallNotice=result?.permissionRequired?'Дозвольте встановлення, поверніться й натисніть «Встановити».':'Підтвердіть встановлення у вікні Android.';
+        } else if(!current || appUpdateState.status!=='downloading'){
+            if(!current && appUpdateState.status==='downloading')await appUpdateNative.cancel();
+            appUpdateState=await appUpdateNative.download({versionCode,versionName,sha256,size});
             await refreshAppUpdateState();
         }
     } catch(error){appUpdateError(error);}
@@ -151,30 +179,20 @@ function initAppUpdate() {
     const link=document.getElementById('downloadApkLink');if(link)link.hidden=true;button.hidden=false;
     let checkedAutomatically=false,retryAfter=0,checking=false;
     appUpdateCheck=async manual=>{
-        if(checking || (!manual && (checkedAutomatically || Date.now()<retryAfter || appUpdateWorkspaceBusy())))return;
+        if(appUpdateBusy || checking || (!manual && (checkedAutomatically || Date.now()<retryAfter || appUpdateWorkspaceBusy())))return;
         checking=true;button.disabled=true;const user=typeof currentUser==='undefined'?null:currentUser;
-        const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
         try {
             appUpdateInstalled=await updater.getVersion();
             await refreshAppUpdateState();
             if(user && user!==currentUser)return;
-            if(['ready','downloading'].includes(appUpdateState.status)){
-                if(manual || !appUpdateWorkspaceBusy()){checkedAutomatically=true;showAppUpdatePanel();}return;
-            }
-            if(manual && appUpdateState.status==='error' && appUpdateRelease){showAppUpdatePanel();return;}
-            const response=await fetch('https://api.github.com/repos/linbtwq/progresselectro/releases/latest',{cache:'no-store',signal:controller.signal});
-            if(response.status===404){checkedAutomatically=true;if(manual)showToast('Оновлень поки немає');return;}
-            if(!response.ok)throw new Error('Не вдалося перевірити оновлення');
-            const release=await response.json(),versionCode=Number(/^android-(\d+)$/.exec(release.tag_name)?.[1]);
-            const asset=release.assets?.find(item=>item.name==='ProgresElectro.apk' && item.state==='uploaded');
-            if(!asset || !Number.isSafeInteger(versionCode))throw new Error('Не вдалося прочитати дані оновлення');
-            if(versionCode<=appUpdateInstalled.versionCode){checkedAutomatically=true;if(manual)showToast('У вас остання версія');return;}
-            appUpdateRelease=validateAppUpdateInfo(await updater.getReleaseInfo({versionCode}),versionCode,asset);
+            const latest=await latestAppUpdate();
             if(user && user!==currentUser)return;
+            appUpdateRelease=latest;renderAppUpdate();
+            if(!latest){checkedAutomatically=true;if(manual)showToast('У вас остання версія або оновлень поки немає');return;}
             if(!manual && appUpdateWorkspaceBusy())return;
             checkedAutomatically=true;showAppUpdatePanel();
         } catch(error){retryAfter=Date.now()+5*60*1000;if(manual)showToast(error.message || 'Не вдалося перевірити оновлення',true);}
-        finally{clearTimeout(timeout);checking=false;button.disabled=false;}
+        finally{checking=false;button.disabled=false;}
     };
     button.addEventListener('click',()=>checkAppUpdate(true));
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAppUpdateState().catch(appUpdateError);});

@@ -19,12 +19,12 @@ function fixture(){
     const updater={
         getVersion:async()=>({versionCode:model.code,versionName:model.name}),getState:async()=>structuredClone(model.state),getReleaseInfo:async()=>structuredClone(info),
         download:async options=>{assert.equal(options.sha256,hash);assert.equal(options.size,info.size);model.downloads++;model.state={status:'downloading',versionCode:102,versionName:'0.7.46',total:info.size,downloaded:123,progress:1,releaseInfo:info};return model.state;},
-        install:async()=>{model.installs++;return model.permission?{permissionRequired:true}:{opened:true};},cancel:async()=>model.state={status:'idle'},addListener(){}
+        install:async options=>{assert.equal(options.versionCode,102);assert.equal(options.sha256,hash);model.installs++;return model.permission?{permissionRequired:true}:{opened:true};},cancel:async()=>model.state={status:'idle'},addListener(){}
     };
     const context=vm.createContext({console,AbortController,document,currentUser:{id:'one'},window:{Capacitor:{Plugins:{AppUpdate:updater}}},
         receiptPositionActive:()=>model.scanning,closeSettingsPanel(){},showToast:text=>messages.push(text),
         setTimeout:fn=>{timers.set(++timer,fn);return timer;},clearTimeout:id=>timers.delete(id),
-        fetch:async()=>{model.checks++;if(model.networkError)throw new Error('offline');model.duringReply?.();return {ok:true,json:async()=>({tag_name:'android-102',assets:[{name:'ProgresElectro.apk',state:'uploaded',size:info.size,digest:'sha256:'+info.sha256}]})};}});
+        fetch:async()=>{model.checks++;if(model.networkError)throw new Error('offline');if(model.withdrawn)return {ok:false,status:404};model.duringReply?.();return {ok:true,json:async()=>({tag_name:'android-'+info.versionCode,assets:[{name:'ProgresElectro.apk',state:'uploaded',size:info.size,digest:'sha256:'+info.sha256}]})};}});
     vm.runInContext(fs.readFileSync('javascript/app/update.js','utf8'),context);context.initAppUpdate();
     const run=code=>vm.runInContext(code,context);
     return {context,run,model,node,messages,info};
@@ -55,15 +55,26 @@ function fixture(){
     await c.refreshAppUpdateState();assert.equal(node('appUpdateAction').textContent,'Встановити','installer cancellation keeps the downloaded APK available');
 
     const restored=fixture();restored.model.state={status:'ready',versionCode:102,versionName:'0.7.46',releaseInfo:restored.info};restored.model.networkError=true;
-    await restored.context.checkAppUpdate(true);assert.equal(restored.model.checks,0,'ready APK and notes survive restart without internet');
-    await restored.context.runAppUpdateAction();assert.equal(restored.model.downloads,0);assert.equal(restored.model.installs,1);
+    await restored.context.checkAppUpdate(true);assert.equal(restored.model.checks,1,'a saved APK still requires the current release check');
+    await restored.context.runAppUpdateAction();assert.equal(restored.model.downloads,0);assert.equal(restored.model.installs,0);
+    restored.model.networkError=false;await restored.context.checkAppUpdate(true);
+    await restored.context.runAppUpdateAction();assert.equal(restored.model.installs,1,'current verified APK can be installed without downloading it again');
     restored.model.state={...restored.model.state,status:'error',error:'Файл пошкоджено'};await restored.context.refreshAppUpdateState();
     await restored.context.checkAppUpdate(true);assert.equal(restored.node('appUpdateError').hidden,false);assert.equal(restored.node('appUpdateAction').textContent,'Спробувати ще раз');
     await restored.context.runAppUpdateAction();assert.equal(restored.model.downloads,1);
+
+    const withdrawn=fixture();withdrawn.model.state={status:'ready',versionCode:102,releaseInfo:structuredClone(withdrawn.info)};
+    await withdrawn.context.checkAppUpdate(true);withdrawn.model.withdrawn=true;
+    await withdrawn.context.runAppUpdateAction();assert.equal(withdrawn.model.installs,0,'a release withdrawn after opening the panel cannot be installed');
+    assert.match(withdrawn.node('appUpdateError').textContent,/більше недоступне/);
+    const replaced=fixture();replaced.model.state={status:'ready',versionCode:102,releaseInfo:structuredClone(replaced.info)};
+    await replaced.context.checkAppUpdate(true);replaced.info.versionCode=103;replaced.info.versionName='0.7.47';
+    await replaced.context.runAppUpdateAction();assert.equal(replaced.model.installs,0);assert.equal(replaced.model.downloads,0);
+    assert.equal(replaced.node('appUpdateTitle').textContent,'Оновлення 0.7.47');
 
     const latest=fixture();latest.model.code=102;latest.model.name='0.7.46';await latest.context.checkAppUpdate(true);assert.match(latest.messages.at(-1),/остання версія/);
     const failed=fixture();failed.model.networkError=true;await failed.context.checkAppUpdate();await failed.context.checkAppUpdate();assert.equal(failed.model.checks,1);
     await failed.context.checkAppUpdate(true);assert.equal(failed.model.checks,2);assert.equal(failed.node('appUpdateBtn').disabled,false);
     const stale=fixture();stale.model.duringReply=()=>stale.context.currentUser={id:'two'};await stale.context.checkAppUpdate();assert.equal(stale.node('appUpdateOverlay').classList.contains('active'),false);
-    console.log('PASS: missed-version history, metadata validation, idle offer, explicit download, progress, background continuation, cached offline install, permission guidance, repeat installation, retry, backoff and ended sessions');
+    console.log('PASS: release validation, explicit download and install, cached file checks, withdrawn and replaced releases, permission guidance and retry');
 })().catch(error=>{console.error(error);process.exitCode=1;});

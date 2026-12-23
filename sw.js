@@ -53,7 +53,6 @@ const ASSETS = [
     './javascript/ui/modalDrag.js',
     './javascript/features/invoiceHistory.js', './javascript/features/recentSearches.js', './javascript/features/shipmentDraft.js', './javascript/features/workspace.js', './javascript/features/receipt-cache.js', './javascript/features/receipts.js', './javascript/features/receipt-scanner.js', './javascript/features/search.js', './javascript/features/goods-card.js',
     './javascript/features/barcodes.js', './javascript/app/load.js', './javascript/app/sync.js',
-    './javascript/features/receipt-new-goods.js',
     './javascript/features/receipt-position.js',
     './javascript/features/receipt-wedge.js',
     './javascript/app/submit.js', './javascript/app/clearCache.js',
@@ -144,6 +143,10 @@ async function networkFirst(req) {
         if (res && res.status === 200) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        if(res.status>=500){
+            const fallback=cached || (req.mode==='navigate' ? await caches.match('./index.html') : null);
+            if(fallback)return fallback;
         }
         return res;
     } catch (err) {

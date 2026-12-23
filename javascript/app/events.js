@@ -27,6 +27,10 @@
 
 // при переходе показываем выбранный экран и обновляем нижнюю навигацию
 function selectWorkspacePage(pageId) {
+    if(pageId!=='receiptsPage' && document.getElementById('receiptsPage')?.hidden===false && typeof stopReceiptScanning==='function'){
+        stopReceiptScanning();
+        if(typeof receiptWedgeQueue!=='undefined')receiptWedgeQueue.length=0;
+    }
     const pages = document.querySelectorAll('.catalog-nav button[aria-controls]');
     for (const button of pages) {
         const id = button.getAttribute('aria-controls');
@@ -35,6 +39,7 @@ function selectWorkspacePage(pageId) {
         if (selected) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     }
+    if(typeof syncReceiptIntent==='function')syncReceiptIntent();
     updateBackToTop();
 }
 

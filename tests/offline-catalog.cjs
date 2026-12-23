@@ -11,10 +11,6 @@ const vm = require('node:vm');
     const localDB = {
         load: async key => data.get(key),
         save: async (key, value) => data.set(key, structuredClone(value)),
-        saveCreatedGoods: async (user,product) => {
-            const key='catalog:created:'+user,previous=data.get(key)||[];
-            data.set(key,[...previous.filter(item=>item.id!==product.id),structuredClone(product)]);
-        },
         saveCatalogCheckpoint:async(key,index,items,checkpoint)=>{checkpoints++;data.set(key+':page:'+index,structuredClone(items));data.set(key+':pending',structuredClone(checkpoint));},
         commitCatalog: async (key, value) => {
             data.set(key, structuredClone(value));
@@ -79,8 +75,10 @@ const vm = require('node:vm');
     assert.equal(data.get('catalog:v1:a:pending').cursor, '1');
     assert.equal(data.get('catalog:v1:a').items.length, 2);
     rejectPage = false;
+    navigator.onLine=false;
     await ctx.searchGoodsByBarcode('87654321');
     assert.match(box.innerHTML, /Кабель 2/);
+    navigator.onLine=true;
     interrupted = true;
     await ctx.loadGoodsData({manual:true,silent:true});
     assert.equal(ctx.goodsData.length, 2);
@@ -127,7 +125,7 @@ const vm = require('node:vm');
     assert.match(data.get('catalog:v1:a').checkToken, /manual/);
     const created=ctx.normalizeGoods({...item('03',['AB 12']),name:'Щойно створено'});
     navigator.onLine=false;
-    assert.equal(await ctx.rememberCreatedGoods(created,ctx.currentUser),true);
+    data.set('catalog:created:a',[created]);
     assert.equal(data.get('catalog:v1:a').items.length,1,'pending creation leaves server offsets and fingerprints intact');
     ctx.cancelGoodsLoad();
     ctx.goodsData=[];
@@ -148,7 +146,7 @@ const vm = require('node:vm');
     navigator.onLine=false;
     await ctx.loadGoodsData({silent:true});
     const standalone=ctx.normalizeGoods(item('04',['CASE 24']));
-    assert.equal(await ctx.rememberCreatedGoods(standalone,ctx.currentUser),true);
+    data.set('catalog:created:b',[standalone]);
     ctx.cancelGoodsLoad();
     ctx.goodsData=[];
     await ctx.loadGoodsData({silent:true});

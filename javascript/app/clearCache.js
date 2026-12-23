@@ -7,7 +7,6 @@
 // ответственность
 // - проверить что очередь пуста перед очисткой
 // - спросить подтверждение через диалог
-// - удалить кеши service worker
 // - очистить indexedDB кроме очереди
 // - сохранить пользовательские настройки и очередь
 // - перезагрузить страницу
@@ -52,7 +51,7 @@ function initClearCacheButton() {
         const ok = await showConfirmDialog({
             title: 'Очистити кеш?',
             message: 'Сторінка перезавантажиться. Авторизація залишиться.',
-            details: ['Буде очищено каталог і кеш файлів', 'Накладні та введені кількості залишаться на пристрої'],
+            details: ['Буде очищено збережений каталог', 'Накладні, кількості та файли для запуску без мережі залишаться на пристрої'],
             okText: 'Очистити',
             cancelText: 'Скасувати',
             danger: true
@@ -63,12 +62,6 @@ function initClearCacheButton() {
         btn.textContent = '⏳'
 
         try {
-            // удаляем кешированные ресурсы приложения
-            if ('caches' in window) {
-                const keys = await caches.keys()
-                await Promise.all(keys.filter(k => k.startsWith('progres-electro-v')).map(k => caches.delete(k)))
-            }
-
             await clearLocalDb(true)
 
             // каталог хранится в IndexedDB. Настройки, адрес 1С и черновики
