@@ -27,6 +27,7 @@
 
 // при переходе показываем выбранный экран и обновляем нижнюю навигацию
 function selectWorkspacePage(pageId) {
+    if(pageId!=='catalogPage' && document.getElementById('catalogPage')?.hidden===false)cancelGoodsSearch();
     if(pageId!=='receiptsPage' && document.getElementById('receiptsPage')?.hidden===false && typeof stopReceiptScanning==='function'){
         stopReceiptScanning();
         if(typeof receiptWedgeQueue!=='undefined')receiptWedgeQueue.length=0;

@@ -53,6 +53,7 @@ async function startApp() {
     renderRecentSearches();
     updateMainOrderCount();
     loadGoodsData();
+    if(typeof syncReceiptIntent==='function')syncReceiptIntent();
     if (navigator.onLine) syncOfflineMeters();
     startAutoRefresh();
     checkAppUpdate();

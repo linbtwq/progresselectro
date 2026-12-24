@@ -197,19 +197,26 @@ function initReceiptWedge() {
     const intentTest=document.getElementById('wedgeIntentTest');
     const capacitor=window.Capacitor;
     const native=capacitor?.isPluginAvailable?.('ScannerDiagnostics') ? capacitor.Plugins.ScannerDiagnostics : null;
+    const catalogVisible=()=>document.getElementById('catalogPage')?.hidden===false;
+    const receiptsVisible=()=>document.getElementById('receiptsPage')?.hidden===false;
     const shouldListen=()=>['auto','intent'].includes(receiptWedgeSettings.mode) && currentUser && document.visibilityState!=='hidden' &&
-        !document.getElementById('receiptsPage').hidden && !settings.classList.contains('active');
+        (catalogVisible() || receiptsVisible()) && !settings.classList.contains('active');
     let intentConfig='', intentUpdates=Promise.resolve(),receiverGeneration=0;
     if(typeof native?.startReceiptIntent==='function'){
         // The Android bridge can return a listener handle directly.
         const listenNative=(event,handler)=>Promise.resolve().then(()=>native.addListener(event,handler))
             .catch(error=>{nativeStatus.textContent=error.message;});
         const barcodeListener=listenNative('receiptBarcode',sample=>{
-            if(!shouldListen() || sample.action!==receiptWedgeSettings.intentAction.trim() ||
-                typeof sample.code!=='string' || !sample.code.trim() || !receiptWedgeAvailable())return;
-            suffixAt=performance.now();
-            receiptWedgeLearned=true;receiptWedgeCompact();
-            enqueueReceiptWedge(sample.code,'broadcast');
+            if(!shouldListen() || sample?.action!==receiptWedgeSettings.intentAction.trim() || typeof sample.code!=='string')return;
+            const code=sample.code.trim();
+            if(!code || code.length>4096)return;
+            if(receiptsVisible() && receiptWedgeAvailable()){
+                suffixAt=performance.now();
+                receiptWedgeLearned=true;receiptWedgeCompact();
+                enqueueReceiptWedge(code,'broadcast');
+            }else if(catalogVisible() && !getTopModal() && !document.querySelector('dialog[open]')){
+                searchGoodsByBarcode(code,{barcodeOnly:true}).catch(()=>showToast('Не вдалося виконати пошук за штрихкодом',true));
+            }
         });
         syncReceiptIntent=()=>{
             intentUpdates=intentUpdates.then(async()=>{
