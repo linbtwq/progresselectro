@@ -191,9 +191,12 @@ function initReceiptWedge() {
         !document.getElementById('receiptsPage').hidden && !settings.classList.contains('active');
     let intentConfig='', intentUpdates=Promise.resolve();
     if(typeof native?.startReceiptIntent==='function'){
-        native.addListener('receiptBarcode',sample=>{
+        // The Android bridge can return a listener handle directly.
+        const listenNative=(event,handler)=>Promise.resolve().then(()=>native.addListener(event,handler))
+            .catch(error=>{nativeStatus.textContent=error.message;});
+        listenNative('receiptBarcode',sample=>{
             if(shouldListen() && sample.action===receiptWedgeSettings.intentAction.trim())enqueueReceiptWedge(sample.code);
-        }).catch(error=>{nativeStatus.textContent=error.message;});
+        });
         syncReceiptIntent=()=>{
             intentUpdates=intentUpdates.then(async()=>{
                 const action=receiptWedgeSettings.intentAction.trim(),extra=receiptWedgeSettings.intentExtra.trim();
@@ -207,10 +210,10 @@ function initReceiptWedge() {
                 }
             }).catch(error=>{nativeStatus.textContent=error.message;});
         };
-        native.addListener('receiptScannerResumed',()=>{
+        listenNative('receiptScannerResumed',()=>{
             intentConfig='';
             syncReceiptIntent();
-        }).catch(error=>{nativeStatus.textContent=error.message;});
+        });
         document.addEventListener('visibilitychange',syncReceiptIntent);
     }
     let keyListener=null,keySession=0;

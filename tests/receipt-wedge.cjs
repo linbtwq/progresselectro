@@ -94,7 +94,14 @@ const vm=require('node:vm');
         performance:{now:()=>now},setTimeout:fn=>{idle=fn;return 1;},clearTimeout:()=>{idle=null;},
         handleReceiptPositionKey:key=>manualKeys.push(key),receiptPositionActive:()=>true,focusReceiptPositionControl(){}});
     vm.runInContext('receiptScanStep=null;var receiptPositionState={mode:"quantity"}',context);
+    const nativeEvents=new Map();
+    window.Capacitor={isPluginAvailable:name=>name==='ScannerDiagnostics',Plugins:{ScannerDiagnostics:{
+        startReceiptIntent:async()=>{},stopReceiptIntent:async()=>{},
+        addListener(name,handler){nativeEvents.set(name,handler);return {remove:async()=>{}};}
+    }}};
     context.initReceiptWedge();
+    await Promise.resolve();
+    assert.deepEqual([...nativeEvents.keys()],['receiptBarcode','receiptScannerResumed']);
     const type=(key,gap=7)=>{
         now+=gap;
         const event={key,target:input,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
