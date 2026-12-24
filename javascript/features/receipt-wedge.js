@@ -100,19 +100,22 @@ function summarizeDiagnosticKeys(keys) {
     return groups.map(item=>item.count>1 ? item.key+' ×'+item.count : item.key).join(' · ');
 }
 
+function receiptWedgeDuplicate(code,input,screen) {
+    if(!input || receiptWedgeSettings.mode!=='auto')return false;
+    const now=performance.now(),user=currentUser;
+    // Pair deliveries from different channels without suppressing repeated physical scans.
+    receiptWedgeRecentInputs=receiptWedgeRecentInputs.filter(entry=>entry.screen===screen && entry.user===user && now-entry.at<=300);
+    const duplicate=receiptWedgeRecentInputs.findIndex(entry=>entry.code===code && entry.input!==input);
+    if(duplicate!==-1){receiptWedgeRecentInputs.splice(duplicate,1);return true;}
+    if(receiptWedgeRecentInputs.length>=80)receiptWedgeRecentInputs.shift();
+    receiptWedgeRecentInputs.push({code,input,at:now,screen,user});
+    return false;
+}
+
 async function enqueueReceiptWedge(code, input='') {
     if(!receiptWedgeAvailable() || typeof code!=='string' || !code)return;
     const clean=code.trim();
-    if(!clean || clean.length>4096)return;
-    if(input && receiptWedgeSettings.mode==='auto'){
-        const now=performance.now(),data=receiptState.data,user=currentUser;
-        // Pair the two deliveries of a scan without suppressing repeats from the same input.
-        receiptWedgeRecentInputs=receiptWedgeRecentInputs.filter(entry=>entry.data===data && entry.user===user && now-entry.at<=300);
-        const duplicate=receiptWedgeRecentInputs.findIndex(entry=>entry.code===clean && entry.input!==input);
-        if(duplicate!==-1){receiptWedgeRecentInputs.splice(duplicate,1);return;}
-        if(receiptWedgeRecentInputs.length>=80)receiptWedgeRecentInputs.shift();
-        receiptWedgeRecentInputs.push({code:clean,input,at:now,data,user});
-    }
+    if(!clean || clean.length>4096 || receiptWedgeDuplicate(clean,input,receiptState.data))return;
     if(receiptWedgeQueue.length>=80){
         const notice=document.getElementById('receiptWedgeNotice');
         notice.textContent='Черга сканування заповнена. Повторіть останній скан.';
@@ -199,6 +202,16 @@ function initReceiptWedge() {
     const native=capacitor?.isPluginAvailable?.('ScannerDiagnostics') ? capacitor.Plugins.ScannerDiagnostics : null;
     const catalogVisible=()=>document.getElementById('catalogPage')?.hidden===false;
     const receiptsVisible=()=>document.getElementById('receiptsPage')?.hidden===false;
+    const catalogAvailable=()=>receiptWedgeSettings.mode!=='normal' && currentUser && document.visibilityState!=='hidden' &&
+        catalogVisible() && !getTopModal() && !document.querySelector('dialog[open]');
+    const routeBarcode=(raw,input)=>{
+        const code=raw.trim();
+        if(!code || code.length>4096)return;
+        if(receiptsVisible() && receiptWedgeAvailable())enqueueReceiptWedge(code,input);
+        else if(catalogAvailable() && !receiptWedgeDuplicate(code,input,'catalog')){
+            searchGoodsByBarcode(code,{barcodeOnly:true}).catch(()=>showToast('Не вдалося виконати пошук за штрихкодом',true));
+        }
+    };
     const shouldListen=()=>['auto','intent'].includes(receiptWedgeSettings.mode) && currentUser && document.visibilityState!=='hidden' &&
         (catalogVisible() || receiptsVisible()) && !settings.classList.contains('active');
     let intentConfig='', intentUpdates=Promise.resolve(),receiverGeneration=0;
@@ -207,28 +220,27 @@ function initReceiptWedge() {
         const listenNative=(event,handler)=>Promise.resolve().then(()=>native.addListener(event,handler))
             .catch(error=>{nativeStatus.textContent=error.message;});
         const barcodeListener=listenNative('receiptBarcode',sample=>{
-            if(!shouldListen() || sample?.action!==receiptWedgeSettings.intentAction.trim() || typeof sample.code!=='string')return;
+            if(!shouldListen() || typeof sample?.code!=='string' || (receiptWedgeSettings.mode==='intent' &&
+                sample.action!==receiptWedgeSettings.intentAction.trim()))return;
             const code=sample.code.trim();
             if(!code || code.length>4096)return;
-            if(receiptsVisible() && receiptWedgeAvailable()){
-                suffixAt=performance.now();
-                receiptWedgeLearned=true;receiptWedgeCompact();
-                enqueueReceiptWedge(code,'broadcast');
-            }else if(catalogVisible() && !getTopModal() && !document.querySelector('dialog[open]')){
-                searchGoodsByBarcode(code,{barcodeOnly:true}).catch(()=>showToast('Не вдалося виконати пошук за штрихкодом',true));
-            }
+            if(!catalogAvailable() && !receiptWedgeAvailable())return;
+            suffixAt=performance.now();
+            receiptWedgeLearned=true;receiptWedgeCompact();
+            routeBarcode(code,'broadcast');
         });
         syncReceiptIntent=()=>{
             intentUpdates=intentUpdates.then(async()=>{
                 if(!await barcodeListener)return;
                 const action=receiptWedgeSettings.intentAction.trim(),extra=receiptWedgeSettings.intentExtra.trim();
-                const next=shouldListen() ? JSON.stringify([action,extra]) : '';
+                const automatic=receiptWedgeSettings.mode==='auto';
+                const next=shouldListen() ? JSON.stringify([action,extra,automatic]) : '';
                 if(next===intentConfig)return;
                 if(intentConfig)await native.stopReceiptIntent();
                 intentConfig='';
                 if(next){
                     const generation=receiverGeneration;
-                    await native.startReceiptIntent({action,extra});
+                    await native.startReceiptIntent({action,extra,automatic});
                     if(generation===receiverGeneration)intentConfig=next;
                 }
             }).catch(error=>{nativeStatus.textContent=error.message;});
@@ -322,7 +334,7 @@ function initReceiptWedge() {
             });
             if(session!==intentSession){await listener.remove();return;}
             intentListener=listener;
-            await native.startIntentTest({action,extra});
+            await native.startIntentTest({action,extra,automatic:receiptWedgeSettings.mode==='auto'});
             if(session!==intentSession)return;
             nativeStatus.textContent='Очікуємо Intent. Проскануйте товар.';
             intentTimeout=setTimeout(()=>{
@@ -363,7 +375,7 @@ function initReceiptWedge() {
                 receiptWedgeTextInput=true;
                 receiptWedgeLearned=true;
                 receiptWedgeCompact();
-                enqueueReceiptWedge(frame.code,'keyboard');
+                routeBarcode(frame.code,'keyboard');
             }
             else document.getElementById('receiptWedgeNotice').textContent='Код не розпізнано. Перевірте налаштування ТЗД.';
             return !!frame;
@@ -394,17 +406,19 @@ function initReceiptWedge() {
             receiptWedgeSettings.suffix || receiptWedgeSettings.end!=='auto' || /[^0-9.,]/.test(raw) ||
             (raw.length>=4 && intervals.every(gap=>gap<=Math.min(45,receiptWedgeSettings.delay))) ||
             (typeof receiptScanMatches==='function' && receiptScanMatches(receiptState.data,frame?.code ?? raw).length>0));
-        const scanning=!!frame && (!input || scannerLike);
+        const catalogShort=!!frame && catalogVisible() && receiptWedgeSettings.mode==='auto' &&
+            !receiptWedgeSettings.prefix && !receiptWedgeSettings.suffix && frame.code.length<4;
+        const scanning=!!frame && (!input || scannerLike) && !catalogShort;
         if(testActive() && raw){
             report.textContent='Код: '+(frame ? frame.code : 'перевірте параметри')+'\nСирі дані: '+JSON.stringify(keys.join(''))+
                 '\nЗавершення: '+end+'\nІнтервали, мс: '+intervals.join(', ');
         }
         reset();
-        if(scanning && !testActive() && receiptWedgeAvailable()){
+        if(scanning && !testActive() && (receiptWedgeAvailable() || catalogAvailable())){
             suffixAt=performance.now();
             receiptWedgeLearned=true;receiptWedgeCompact();
             if(textScan){receiptWedgeTextInput=true;focusReceiptPositionControl();}
-            enqueueReceiptWedge(frame.code,'keyboard');
+            routeBarcode(frame.code,'keyboard');
         }else if(input && !scannerLike && input===document.activeElement && receiptWedgeAvailable()){
             if(input.id==='positionQuantity'){
                 for(const character of raw)handleReceiptPositionKey(character);
@@ -430,7 +444,11 @@ function initReceiptWedge() {
             diagnosticKeys=[];androidKeys=[];diagnosticText='';diagnosticEnd='';diagnosticIntervals=[];diagnosticIntent='';
             testInput.focus();
             startKeyTest();
-        }else stopKeyTest();
+            if(receiptWedgeSettings.mode==='auto' && !intentTest.disabled)intentTest.click();
+        }else{
+            stopKeyTest();
+            if(receiptWedgeSettings.mode==='auto')stopIntent();
+        }
         showTestReport();
     });
     document.getElementById('wedgeSignal').addEventListener('click',()=>receiptWedgeSignal(true));
@@ -469,7 +487,7 @@ function initReceiptWedge() {
         if(typeof key!=='string')return;
         const quantityField=isQuantityField(target);
         if(event.isComposing || (!quantityField && target.closest && target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))){reset();return;}
-        if(!testActive() && !receiptWedgeAvailable()){reset();return;}
+        if(!testActive() && !receiptWedgeAvailable() && !catalogAvailable()){reset();return;}
         if(!testActive() && receiptWedgeSettings.mode==='intent')return;
         if(event.repeat)return;
         if(key==='Enter' || key==='Tab'){
@@ -481,7 +499,7 @@ function initReceiptWedge() {
         }
         if(key==='Escape' || key==='BrowserBack' || key==='GoBack'){
             reset();if(testActive()){report.textContent='Клавіша: '+key;return;}
-            if(key!=='Escape'){event.preventDefault();document.getElementById('receiptBack').click();}
+            if(key!=='Escape' && receiptsVisible()){event.preventDefault();document.getElementById('receiptBack').click();}
             return;
         }
         const mapped=key==='Unidentified' && event.ctrlKey && event.code==='BracketRight' ? '\x1d' :
@@ -490,6 +508,7 @@ function initReceiptWedge() {
             if(quantityTarget)finish('idle');else reset();
             if(quantityField)return;
             if(testActive()){if(/^F[1-3]$/.test(key))event.preventDefault();report.textContent='Клавіша: '+key;return;}
+            if(!receiptsVisible())return;
             const action=receiptWedgeSettings[key];
             const destination={search:'receiptLineSearch',manual:'receiptWedgeManual',continue:'receiptContinue'}[action];
             if(destination){

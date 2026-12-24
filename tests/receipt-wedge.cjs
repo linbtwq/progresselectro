@@ -137,6 +137,7 @@ const vm=require('node:vm');
     await sync();
     assert.equal(nativeStarts[0].action,'scan.rcv.message','auto mode listens for the stock TSD broadcast');
     assert.equal(nativeStarts[0].extra,'barocode');
+    assert.equal(nativeStarts[0].automatic,true);
     broadcast('0001234567890');
     await context.enqueueReceiptWedge('0001234567890','keyboard');
     broadcast('0001234567890');
@@ -152,7 +153,8 @@ const vm=require('node:vm');
     field('settingsMenu').classList.contains=()=>false;
 
     let finishStart,startsAfterPause=0;
-    native.startReceiptIntent=()=>{
+    native.startReceiptIntent=options=>{
+        nativeStarts.push(options);
         if(++startsAfterPause===1)return new Promise(resolve=>{finishStart=resolve;});
         return Promise.resolve();
     };
@@ -176,11 +178,29 @@ const vm=require('node:vm');
     await sync();broadcast(' 0001234567890 ');
     assert.deepEqual(catalogScans,[['0001234567890',true]],'catalog broadcasts use exact barcode lookup with leading zeros');
     assert.deepEqual(queue(),beforeCatalog);
+    const catalogKey=key=>{
+        now+=8;
+        const event={key,target:field('catalogPage'),defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
+        events.get('document:keydown')(event);
+        return event.defaultPrevented;
+    };
+    for(const key of '0001234567890')catalogKey(key);
+    assert.equal(catalogKey('Enter'),true);
+    assert.equal(catalogScans.length,1,'catalog pairing suppresses the matching keyboard delivery');
+    for(const key of '0012')catalogKey(key);
+    assert.equal(catalogKey('Enter'),true);
+    assert.deepEqual(catalogScans.at(-1),['0012',true],'a keyboard scanner uses the same catalog lookup');
+    nativeEvents.get('receiptBarcode')({action:'com.datalogic.decodewedge.decode_action',code:'vendor-001'});
+    assert.deepEqual(catalogScans.at(-1),['vendor-001',true],'Auto accepts a verified vendor channel from the native bridge');
+    vm.runInContext('receiptWedgeSettings.mode="intent"',context);
+    await sync();assert.equal(nativeStarts.at(-1).automatic,false);
+    nativeEvents.get('receiptBarcode')({action:'com.datalogic.decodewedge.decode_action',code:'OTHER'});
+    assert.equal(catalogScans.length,3,'manual intent mode ignores broadcasts outside its configured action');
     modal=true;broadcast('MODAL');modal=false;
     document.querySelector=selector=>selector==='dialog[open]' ? {} : null;
     broadcast('DIALOG');document.querySelector=()=>null;
     field('settingsMenu').classList.contains=()=>true;broadcast('DIAGNOSTIC');field('settingsMenu').classList.contains=()=>false;
     field('catalogPage').hidden=true;await sync();broadcast('ORDERS');
-    assert.equal(catalogScans.length,1,'scans within a dialog, settings or another screen do not start a catalog search');
+    assert.equal(catalogScans.length,3,'scans within a dialog, settings or another screen do not start a catalog search');
     console.log('PASS: HID frames, timing, suffixes, leading zeros, GS1, consecutive scans and quantity limits');
 })().catch(error=>{console.error(error);process.exitCode=1;});

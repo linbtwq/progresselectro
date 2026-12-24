@@ -25,6 +25,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.util.Map;
+
 @CapacitorPlugin(name = "ScannerDiagnostics")
 public class ScannerDiagnosticsPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -165,7 +167,10 @@ public class ScannerDiagnosticsPlugin extends Plugin {
     private void listenForIntent(PluginCall call, boolean test) {
         String action = call.getString("action", "");
         String extra = call.getString("extra", "");
-        if (!validName(action) || !validName(extra) || action.startsWith("android.")) {
+        boolean automatic = Boolean.TRUE.equals(call.getBoolean("automatic", false));
+        String device = Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL;
+        Map<String, String> channels = ScannerBroadcastProfiles.channels(device, automatic, action, extra);
+        if (channels.isEmpty()) {
             call.reject("Вкажіть дію Intent та ключ штрихкоду з налаштувань сканера.");
             return;
         }
@@ -174,10 +179,12 @@ public class ScannerDiagnosticsPlugin extends Plugin {
             BroadcastReceiver candidate = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    if (!action.equals(intent.getAction())) return;
+                    String incomingAction = intent.getAction();
+                    String key = channels.get(incomingAction);
+                    if (key == null) return;
                     String code;
                     try {
-                        Object payload = intent.getExtras() == null ? null : intent.getExtras().get(extra);
+                        Object payload = intent.getExtras() == null ? null : intent.getExtras().get(key);
                         code = payload instanceof String ? (String) payload : null;
                         byte[] bytes = payload instanceof byte[] ? (byte[]) payload : null;
                         if (bytes != null) {
@@ -190,13 +197,16 @@ public class ScannerDiagnosticsPlugin extends Plugin {
                     }
                     if (!test && (code == null || code.trim().isEmpty() || code.length() > 4096)) return;
                     JSObject result = new JSObject();
-                    result.put("action", action);
+                    result.put("action", incomingAction);
                     result.put("code", code == null ? "" : code.substring(0, Math.min(code.length(), 4096)));
                     notifyListeners(test ? "intentSample" : "receiptBarcode", result);
                 }
             };
             try {
-                IntentFilter filter = new IntentFilter(action);
+                IntentFilter filter = new IntentFilter();
+                for (String channel : channels.keySet()) filter.addAction(channel);
+                filter.addCategory(Intent.CATEGORY_DEFAULT);
+                filter.addCategory(ScannerBroadcastProfiles.DATALOGIC_CATEGORY);
                 if (Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(candidate, filter, Context.RECEIVER_EXPORTED);
                 else getContext().registerReceiver(candidate, filter);
                 receiver = candidate;
@@ -204,7 +214,7 @@ public class ScannerDiagnosticsPlugin extends Plugin {
                 if (test) main.postDelayed(expiry, 60_000);
                 call.resolve();
             } catch (RuntimeException error) {
-                call.reject("Не вдалося запустити тест Intent.");
+                call.reject(test ? "Не вдалося запустити тест Intent." : "Не вдалося підключити сканер через Intent.");
             }
         });
     }
@@ -223,10 +233,6 @@ public class ScannerDiagnosticsPlugin extends Plugin {
             if (!receivingForTest) stopListening();
             call.resolve();
         });
-    }
-
-    private static boolean validName(String value) {
-        return value != null && value.matches("[A-Za-z0-9_.-]{1,160}");
     }
 
     private void stopListening() {
