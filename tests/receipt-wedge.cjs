@@ -94,9 +94,10 @@ const vm=require('node:vm');
         performance:{now:()=>now},setTimeout:fn=>{idle=fn;return 1;},clearTimeout:()=>{idle=null;},
         handleReceiptPositionKey:key=>manualKeys.push(key),receiptPositionActive:()=>true,focusReceiptPositionControl(){}});
     vm.runInContext('receiptScanStep=null;var receiptPositionState={mode:"quantity"}',context);
-    const nativeEvents=new Map();
+    const nativeEvents=new Map(),nativeStarts=[];
+    let nativeStops=0;
     window.Capacitor={isPluginAvailable:name=>name==='ScannerDiagnostics',Plugins:{ScannerDiagnostics:{
-        startReceiptIntent:async()=>{},stopReceiptIntent:async()=>{},
+        startReceiptIntent:async options=>{nativeStarts.push(options);},stopReceiptIntent:async()=>{nativeStops++;},
         addListener(name,handler){nativeEvents.set(name,handler);return {remove:async()=>{}};}
     }}};
     context.initReceiptWedge();
@@ -125,5 +126,41 @@ const vm=require('node:vm');
     events.get('document:beforeinput')({...injection,data:'4567'});
     assert.equal(type('Enter'),true);
     assert.deepEqual(Array.from(vm.runInContext('receiptWedgeQueue',context),task=>task.code),['4827','109876','4567']);
+
+    const native=window.Capacitor.Plugins.ScannerDiagnostics;
+    const queue=()=>Array.from(vm.runInContext('receiptWedgeQueue',context),task=>task.code);
+    const sync=()=>vm.runInContext('syncReceiptIntent()',context);
+    const broadcast=code=>nativeEvents.get('receiptBarcode')({action:'scan.rcv.message',code});
+    vm.runInContext('receiptWedgeSettings.end="auto";receiptWedgeQueue.length=0',context);
+    await sync();
+    assert.equal(nativeStarts[0].action,'scan.rcv.message','auto mode listens for the stock TSD broadcast');
+    assert.equal(nativeStarts[0].extra,'barocode');
+    broadcast('0001234567890');
+    await context.enqueueReceiptWedge('0001234567890','keyboard');
+    broadcast('0001234567890');
+    broadcast('0001234567890');
+    assert.deepEqual(queue(),['0001234567890','0001234567890','0001234567890'],'paired deliveries are collapsed but repeat scans are kept');
+    await context.enqueueReceiptWedge('NEXT','keyboard');
+    broadcast('NEXT');
+    assert.deepEqual(queue(),['0001234567890','0001234567890','0001234567890','NEXT'],'pairing also works when the keyboard arrives first');
+    field('settingsMenu').classList.contains=()=>true;
+    await sync();
+    broadcast('SETTINGS');
+    assert.equal(nativeStops,1);assert(!queue().includes('SETTINGS'));
+    field('settingsMenu').classList.contains=()=>false;
+
+    let finishStart,startsAfterPause=0;
+    native.startReceiptIntent=()=>{
+        if(++startsAfterPause===1)return new Promise(resolve=>{finishStart=resolve;});
+        return Promise.resolve();
+    };
+    const opening=sync();await new Promise(setImmediate);
+    assert.equal(typeof finishStart,'function');
+    nativeEvents.get('receiptScannerResumed')();
+    finishStart();await opening;await sync();
+    assert.equal(startsAfterPause,2,'resume invalidates an unfinished native registration');
+    vm.runInContext('receiptWedgeSettings.mode="wedge"',context);
+    await sync();broadcast('BROADCAST_DISABLED');
+    assert.equal(nativeStops,2);assert(!queue().includes('BROADCAST_DISABLED'));
     console.log('PASS: HID frames, timing, suffixes, leading zeros, GS1, consecutive scans and quantity limits');
 })().catch(error=>{console.error(error);process.exitCode=1;});

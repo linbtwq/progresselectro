@@ -3,6 +3,7 @@ const receiptWedgeDefaults={mode:'auto',end:'auto',delay:90,prefix:'',suffix:'',
 let receiptWedgeSettings=Object.assign({},receiptWedgeDefaults);
 let receiptWedgeLearned=false,receiptWedgeAudio=null,receiptWedgeQueue=[],receiptWedgeWorking=false;
 let receiptWedgeTextInput=false;
+let receiptWedgeRecentInputs=[];
 let syncReceiptIntent=()=>{};
 
 function receiptWedgeFrame(keys, intervals, end, settings, dedicatedInput=false) {
@@ -99,8 +100,19 @@ function summarizeDiagnosticKeys(keys) {
     return groups.map(item=>item.count>1 ? item.key+' ×'+item.count : item.key).join(' · ');
 }
 
-async function enqueueReceiptWedge(code) {
+async function enqueueReceiptWedge(code, input='') {
     if(!receiptWedgeAvailable() || typeof code!=='string' || !code)return;
+    const clean=code.trim();
+    if(!clean || clean.length>4096)return;
+    if(input && receiptWedgeSettings.mode==='auto'){
+        const now=performance.now(),data=receiptState.data,user=currentUser;
+        // Pair the two deliveries of a scan without suppressing repeats from the same input.
+        receiptWedgeRecentInputs=receiptWedgeRecentInputs.filter(entry=>entry.data===data && entry.user===user && now-entry.at<=300);
+        const duplicate=receiptWedgeRecentInputs.findIndex(entry=>entry.code===clean && entry.input!==input);
+        if(duplicate!==-1){receiptWedgeRecentInputs.splice(duplicate,1);return;}
+        if(receiptWedgeRecentInputs.length>=80)receiptWedgeRecentInputs.shift();
+        receiptWedgeRecentInputs.push({code:clean,input,at:now,data,user});
+    }
     if(receiptWedgeQueue.length>=80){
         const notice=document.getElementById('receiptWedgeNotice');
         notice.textContent='Черга сканування заповнена. Повторіть останній скан.';
@@ -108,8 +120,6 @@ async function enqueueReceiptWedge(code) {
         receiptWedgeSignal(false);
         return;
     }
-    const clean=code.trim();
-    if(!clean || clean.length>4096)return;
     receiptWedgeQueue.push({code:clean,data:receiptState.data,user:currentUser});
     if(receiptWedgeWorking || !receiptWedgeReady()){
         const notice=document.getElementById('receiptWedgeNotice');
@@ -187,30 +197,38 @@ function initReceiptWedge() {
     const intentTest=document.getElementById('wedgeIntentTest');
     const capacitor=window.Capacitor;
     const native=capacitor?.isPluginAvailable?.('ScannerDiagnostics') ? capacitor.Plugins.ScannerDiagnostics : null;
-    const shouldListen=()=>receiptWedgeSettings.mode==='intent' && document.visibilityState!=='hidden' &&
+    const shouldListen=()=>['auto','intent'].includes(receiptWedgeSettings.mode) && currentUser && document.visibilityState!=='hidden' &&
         !document.getElementById('receiptsPage').hidden && !settings.classList.contains('active');
-    let intentConfig='', intentUpdates=Promise.resolve();
+    let intentConfig='', intentUpdates=Promise.resolve(),receiverGeneration=0;
     if(typeof native?.startReceiptIntent==='function'){
         // The Android bridge can return a listener handle directly.
         const listenNative=(event,handler)=>Promise.resolve().then(()=>native.addListener(event,handler))
             .catch(error=>{nativeStatus.textContent=error.message;});
-        listenNative('receiptBarcode',sample=>{
-            if(shouldListen() && sample.action===receiptWedgeSettings.intentAction.trim())enqueueReceiptWedge(sample.code);
+        const barcodeListener=listenNative('receiptBarcode',sample=>{
+            if(!shouldListen() || sample.action!==receiptWedgeSettings.intentAction.trim() ||
+                typeof sample.code!=='string' || !sample.code.trim() || !receiptWedgeAvailable())return;
+            suffixAt=performance.now();
+            receiptWedgeLearned=true;receiptWedgeCompact();
+            enqueueReceiptWedge(sample.code,'broadcast');
         });
         syncReceiptIntent=()=>{
             intentUpdates=intentUpdates.then(async()=>{
+                if(!await barcodeListener)return;
                 const action=receiptWedgeSettings.intentAction.trim(),extra=receiptWedgeSettings.intentExtra.trim();
                 const next=shouldListen() ? JSON.stringify([action,extra]) : '';
                 if(next===intentConfig)return;
                 if(intentConfig)await native.stopReceiptIntent();
                 intentConfig='';
                 if(next){
+                    const generation=receiverGeneration;
                     await native.startReceiptIntent({action,extra});
-                    intentConfig=next;
+                    if(generation===receiverGeneration)intentConfig=next;
                 }
             }).catch(error=>{nativeStatus.textContent=error.message;});
+            return intentUpdates;
         };
         listenNative('receiptScannerResumed',()=>{
+            receiverGeneration++;
             intentConfig='';
             syncReceiptIntent();
         });
@@ -338,7 +356,7 @@ function initReceiptWedge() {
                 receiptWedgeTextInput=true;
                 receiptWedgeLearned=true;
                 receiptWedgeCompact();
-                enqueueReceiptWedge(frame.code);
+                enqueueReceiptWedge(frame.code,'keyboard');
             }
             else document.getElementById('receiptWedgeNotice').textContent='Код не розпізнано. Перевірте налаштування ТЗД.';
             return !!frame;
@@ -379,7 +397,7 @@ function initReceiptWedge() {
             suffixAt=performance.now();
             receiptWedgeLearned=true;receiptWedgeCompact();
             if(textScan){receiptWedgeTextInput=true;focusReceiptPositionControl();}
-            enqueueReceiptWedge(frame.code);
+            enqueueReceiptWedge(frame.code,'keyboard');
         }else if(input && !scannerLike && input===document.activeElement && receiptWedgeAvailable()){
             if(input.id==='positionQuantity'){
                 for(const character of raw)handleReceiptPositionKey(character);
@@ -394,6 +412,7 @@ function initReceiptWedge() {
         const key=Object.keys(fields).find(name=>fields[name]===event.target.id);
         if(!key)return;
         receiptWedgeSettings[key]=key==='delay' ? Math.max(30,Math.min(500,Number(event.target.value)||90)) : event.target.value;
+        receiptWedgeRecentInputs=[];
         reset();render();save();syncReceiptIntent();
     });
     test.addEventListener('click',()=>{
@@ -415,7 +434,7 @@ function initReceiptWedge() {
         if(row){openReceiptPosition(row.line);document.getElementById('positionBarcode').focus();}
     });
     document.getElementById('wedgeReset').addEventListener('click',()=>{
-        receiptWedgeSettings=Object.assign({},receiptWedgeDefaults);receiptWedgeLearned=false;reset();render();save();syncReceiptIntent();report.textContent='Налаштування скинуто.';
+        receiptWedgeSettings=Object.assign({},receiptWedgeDefaults);receiptWedgeLearned=false;receiptWedgeRecentInputs=[];reset();render();save();syncReceiptIntent();report.textContent='Налаштування скинуто.';
     });
     window.addEventListener('blur',reset);
     window.addEventListener('resize',receiptWedgeCompact);
